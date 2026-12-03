@@ -80,6 +80,7 @@ export function TodayView({ tasks, today, teamMembers = [], summary = {}, onComp
           <span><b>{groups.today.length}</b> para hoje</span>
           {groups.overdue.length > 0 && <span className="late"><b>{groups.overdue.length}</b> atrasada{groups.overdue.length === 1 ? '' : 's'}</span>}
           <button type="button" onClick={() => onNavigate('inbox')}><b>{summary.waitingHuman || 0}</b> conversa{summary.waitingHuman === 1 ? '' : 's'} esperando</button>
+          {canOperate && <button type="button" onClick={() => onNavigate('commercial')}>Funil comercial</button>}
           {canAccessFinance && <button type="button" onClick={() => onNavigate('finance-today')}><b>{summary.pendingCharges || 0}</b> cobrança{summary.pendingCharges === 1 ? '' : 's'} em aberto</button>}
         </p>
       </div>

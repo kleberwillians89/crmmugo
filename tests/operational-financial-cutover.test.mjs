@@ -119,13 +119,14 @@ test('cleanup sem tenant falha explicitamente nas duas funções',()=>{
   assert.equal((migration.match(/Nenhuma organização ativa encontrada\. Dry run cancelado\./g)||[]).length,2)
 })
 
-test('interfaces abrem outubro, mostram histórico e protegem ações administrativas',()=>{
+test('agenda abre na data atual e as interfaces preservam o histórico e as permissões',()=>{
   const overview=fs.readFileSync('src/components/FinancialHubPages.jsx','utf8')
   const calendar=fs.readFileSync('src/components/FinancialCalendarPage.jsx','utf8')
   const reconciliation=fs.readFileSync('src/components/FinancialReconciliationPage.jsx','utf8')
   assert.match(overview,/FIRST_FINANCIAL_PERIOD='2026-10'/)
   assert.match(overview,/Saldo inicial ainda não informado/)
   assert.match(calendar,/FIRST_FINANCIAL_DATE='2026-10-01'/)
+  assert.match(calendar,/\[anchor,setAnchor\]=useState\(today\)/)
   assert.match(calendar,/canViewPrivateFinance/)
   assert.match(reconciliation,/isAdmin&&ruah\.status==='pending_mapping'/)
   assert.match(reconciliation,/Vincular Ruah ao cliente existente GIMPORTS SPLITS/)
