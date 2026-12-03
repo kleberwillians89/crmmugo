@@ -11,6 +11,7 @@ import {
   createExpense,
   listExpenseInstallments,
   listExpenseLookups,
+  listExpenses,
   markExpensePaid,
 } from "../services/data/expensesRepository";
 import { listContracts } from "../services/data/contractsRepository";
@@ -212,6 +213,19 @@ export function AccountsPayablePage() {
     [open, setOpen] = useState(false),
     [saving, setSaving] = useState(false),
     [error, setError] = useState("");
+  const [undated, setUndated] = useState([]);
+  const [undatedError, setUndatedError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    listExpenses().then(
+      (rows) => {
+        if (active) setUndated(rows.filter((row) => !row.due_day
+          && ['draft', 'pending'].includes(row.status) && !row.expense_installments?.length));
+      },
+      () => { if (active) setUndatedError(true); },
+    );
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     listExpenseLookups()
       .then(setLookups)
@@ -426,8 +440,25 @@ export function AccountsPayablePage() {
           </button>
         </form>
       )}
+      {undatedError && <FeedbackMessage type="error">Não foi possível carregar as despesas sem vencimento.</FeedbackMessage>}
+      {undated.length > 0 && (
+        <section className="dashboard-panel">
+          <h2>Despesas com vencimento a confirmar</h2>
+          <table>
+            <thead><tr><th>Despesa</th><th>Escopo</th><th>Valor</th></tr></thead>
+            <tbody>{undated.map((row) => (
+              <tr key={row.id}>
+                <td>{row.name}</td>
+                <td>{({ business: "Mugô", household: "Casa", private: "Privado" })[row.financial_scope]}</td>
+                <td>{money(row.total_amount)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </section>
+      )}
       <PayablesTable
         rows={data.payables}
+        hasUndated={undated.length > 0}
         canWrite={canManageFinance}
         onCreate={() => setOpen(true)}
         onPaid={async (row) => {
@@ -438,7 +469,8 @@ export function AccountsPayablePage() {
     </div>
   );
 }
-function PayablesTable({ rows, canWrite, onPaid, onCreate }) {
+function PayablesTable({ rows, hasUndated, canWrite, onPaid, onCreate }) {
+  if (!rows.length && hasUndated) return null;
   if (!rows.length)
     return (
       <section className="dashboard-panel compact-empty-state">
