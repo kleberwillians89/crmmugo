@@ -5,6 +5,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { HELP_TEXT, REFERENTIAL_ALL_WORDS, parseMultiSelection, parseNamedDelegation, parseSelfTask, selectionActionIntent, REFERENTIAL_ORDINAL_MAP, foldReferential, foldText, hasExplicitWriteSignal, isTaskCreationCommandOnly, parseInternalCommand, parseTaskSchedule, resolveRelativeDate, splitInlineNumberedList, taskShortId, taskTitleFromText } from '../_shared/internalCommandCore.js'
 import { getMemberTaskReadModel } from '../_shared/internalAssistantReadModel.js'
 import { SCOPE_LABEL, goalBalance, pickGoal, reserveSuggestion, reservesReply } from '../_shared/reservesCore.js'
+import { receivablePeriod, receivablesReply, summarizeReceivables } from '../_shared/receivablesCore.js'
 import { collectionConfirmation, collectionPhoneOptions, collectionPhoneQuestion, parseCollectionAmount } from '../_shared/collectionCore.js'
 import { asaasConfigFromEnv, ensureAsaasCharge } from '../_shared/asaasCore.js'
 import { prospectReplyAction } from '../_shared/prospectReminderCore.js'
@@ -36,10 +37,10 @@ const formatRegisteredAt = (createdAt: string) => {
 // HELP nunca é fallback universal — reservado para pedidos explícitos de ajuda (ver GREETING_PATTERN/
 // HELP_PATTERN no parser). Texto livre não reconhecido recebe uma pergunta de esclarecimento genérica.
 const CLARIFY_TEXT = 'Não entendi esse comando. Pode me dizer de outro jeito o que você precisa?'
-const ALLOWED_INTENTS = new Set(['CREATE_TASK','LIST_TODAY','LIST_MINE','LIST_TEAM','LIST_OVERDUE','DAY_SUMMARY','WEEK_SUMMARY','PLAN_MY_DAY','COMPLETE_TASK','START_TASK','CANCEL_TASK','UPDATE_TASK_STATUS','MOVE_TASK','SET_PRIORITY','ASSIGN_TASK','LIST_WAITING_ATTENDANCE','ASSIGN_CONVERSATION','TAKE_CONVERSATION','PAUSE_AUTOMATION','RESUME_AUTOMATION','LIST_PENDING_CHARGES','ACTIVITY_START','ACTIVITY_COMPLETE','ACTIVITY_DATE_RESOLUTION','RECORD_DECISION','RECORD_OBSERVATION','RECORD_TIME','RECORD_PROPOSAL','UPDATE_PROPOSAL','ATTACH_PROPOSAL_FILE','FINANCIAL_EXPENSE_REQUEST','FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','CONFIRM_FINANCIAL','CANCEL_FINANCIAL','COLLECTION_ACTIVITY','COLLECTION_SEND','FOLLOW_UP','CLIENT_UPDATE','DOCUMENT','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_EXPENSES','QUERY_PENDING_CONFIRMATIONS','QUERY_WEEKLY_HOURS','GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','HELP'])
+const ALLOWED_INTENTS = new Set(['CREATE_TASK','LIST_TODAY','LIST_MINE','LIST_TEAM','LIST_OVERDUE','DAY_SUMMARY','WEEK_SUMMARY','PLAN_MY_DAY','COMPLETE_TASK','START_TASK','CANCEL_TASK','UPDATE_TASK_STATUS','MOVE_TASK','SET_PRIORITY','ASSIGN_TASK','LIST_WAITING_ATTENDANCE','ASSIGN_CONVERSATION','TAKE_CONVERSATION','PAUSE_AUTOMATION','RESUME_AUTOMATION','LIST_PENDING_CHARGES','ACTIVITY_START','ACTIVITY_COMPLETE','ACTIVITY_DATE_RESOLUTION','RECORD_DECISION','RECORD_OBSERVATION','RECORD_TIME','RECORD_PROPOSAL','UPDATE_PROPOSAL','ATTACH_PROPOSAL_FILE','FINANCIAL_EXPENSE_REQUEST','FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','CONFIRM_FINANCIAL','CANCEL_FINANCIAL','COLLECTION_ACTIVITY','COLLECTION_SEND','FOLLOW_UP','CLIENT_UPDATE','DOCUMENT','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_EXPENSES','QUERY_PENDING_CONFIRMATIONS','QUERY_WEEKLY_HOURS','GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','QUERY_RECEIVABLES_MONTH','HELP'])
 // Comandos que expõem ou movimentam financeiro empresarial/comercial sensível: exigem admin ou manager.
 // Tarefas, atividades, horas, observações e solicitação de despesa continuam liberadas ao operador.
-const FINANCIAL_ADMIN_INTENTS = new Set(['FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','COLLECTION_SEND','COLLECTION_AMOUNT_EDIT','LIST_PENDING_CHARGES','RECORD_PROPOSAL','UPDATE_PROPOSAL','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_EXPENSES'])
+const FINANCIAL_ADMIN_INTENTS = new Set(['FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','COLLECTION_SEND','COLLECTION_AMOUNT_EDIT','LIST_PENDING_CHARGES','RECORD_PROPOSAL','UPDATE_PROPOSAL','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_RECEIVABLES_MONTH','QUERY_EXPENSES'])
 
 // Contexto estruturado (intenção pendente, itens numerados já apresentados, últimas trocas) — a IA
 // resolve continuação/referência/ambiguidade a partir disso, nunca inventando IDs ou registros.
@@ -999,6 +1000,13 @@ async function execute(admin: any, event: any, command: any) {
     if (!rows.data?.length) return 'Ninguém está devendo no momento.'
     return `Hoje temos ${rows.data.length} cliente${rows.data.length===1?'':'s'} com valores em aberto.\n\n${rows.data.map((item: any) => `${item.clients?.company_name || 'Cliente'} — ${brl(Number(item.amount) - Number(item.received_amount || 0))} vencido`).join('\n')}\n\nQuer que eu abra as vencidas primeiro?`
   }
+  if (command.intent === 'QUERY_RECEIVABLES_MONTH') {
+    const now = today(), period = receivablePeriod({ monthName: command.month_name, relative: command.period_relative }, now)
+    const [py, pm] = period.split('-').map(Number), nextMonth = pm === 12 ? `${py + 1}-01-01` : `${py}-${String(pm + 1).padStart(2, '0')}-01`
+    const rows = await admin.from('invoice_installments').select('amount,received_amount,projected_brl_amount,actual_brl_amount,status,due_date,reference_month,clients(company_name,trade_name)').eq('organization_id', org).lt('due_date', nextMonth).not('status', 'in', '(cancelled,refunded,failed)').limit(2000)
+    if (rows.error) throw rows.error
+    return receivablesReply(summarizeReceivables(rows.data || [], period, now), brl)
+  }
   if (command.intent === 'QUERY_RECEIVED_TOTAL') {
     const from = command.period === 'today' ? today() : `${today().slice(0, 7)}-01`
     const rows = await admin.from('invoice_installments').select('received_amount').eq('organization_id', org).eq('status', 'paid').gte('paid_at', `${from}T00:00:00-03:00`)
@@ -1399,7 +1407,7 @@ async function processEvent(admin: any, event: any) {
       || ['CONFIRM_FINANCIAL','CANCEL_FINANCIAL','SESSION_SELECTION_MULTI','BULK_COMPLETE_MINE','LIST_MINE','ACK_CONVERSATION','PROSPECT_DONE','PROSPECT_SKIP','PROSPECT_ACCEPTED','PROSPECT_REPLIED'].includes(command.intent)
       || command.intent==='COLLECTION_AMOUNT_EDIT'
       // Cofrinhos, cliente novo e gasto da casa têm parser próprio e sempre confirmam antes de gravar.
-      || (['GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD'].includes(command.intent)&&Number(command.confidence)>=.95)
+      || (['GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','QUERY_RECEIVABLES_MONTH'].includes(command.intent)&&Number(command.confidence)>=.95)
       || (command.intent==='FINANCIAL_EXPENSE_REQUEST'&&command.scope_explicit&&Number(command.amount)>0&&clean(command.description||command.category_name))
       // Tarefa única, com título e data entendidos pelo parser: vai direto (o handler sempre pede confirmação
       // antes de gravar). Pedidos com mais de uma ação ("... e coloca pra Julia ...") continuam com a IA.

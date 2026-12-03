@@ -122,3 +122,32 @@ test('migration: contador só leitura e cofrinhos com origem do movimento', () =
   // A permissão do contador vem antes das permissões individuais: nada libera Casa/Privado para ele.
   assert.ok(sql.indexOf("current_user_role()='accountant'") < sql.indexOf('from public.financial_permissions p where'))
 })
+
+import { receivablePeriod, receivablesReply, summarizeReceivables } from '../supabase/functions/_shared/receivablesCore.js'
+
+test('WhatsApp: quanto a Mugô tem para receber no mês', () => {
+  for (const text of ['quanto a mugo tem para receber esse mes', 'Quanto temos pra receber esse mês?', 'o que falta receber em janeiro', 'previsão de recebimento', 'quanto vai entrar mês que vem']) assert.equal(parse(text).intent, 'QUERY_RECEIVABLES_MONTH', text)
+  assert.equal(parse('o que falta receber em janeiro').month_name, 'janeiro')
+  assert.equal(parse('recebi 3200 da Roove').intent, 'FINANCIAL_RECEIPT_REQUEST')
+  assert.equal(parse('quanto entrou esse mes').intent, 'QUERY_RECEIVED_TOTAL')
+  assert.equal(receivablePeriod({}, '2026-12-03'), '2026-12')
+  assert.equal(receivablePeriod({ monthName: 'janeiro' }, '2026-12-03'), '2027-01')
+  assert.equal(receivablePeriod({ relative: 'next' }, '2026-12-03'), '2027-01')
+  const rows = [
+    { amount: 3200, received_amount: 0, status: 'pending', due_date: '2026-12-10', clients: { company_name: 'Roove' } },
+    { amount: 1000, projected_brl_amount: 1000, received_amount: 1000, status: 'paid', due_date: '2026-12-01', clients: { company_name: 'Origami' } },
+    { amount: 2000, received_amount: 500, status: 'partial', due_date: '2026-12-02', clients: { company_name: 'Ruah' } },
+    { amount: 800, received_amount: 0, status: 'overdue', due_date: '2026-11-20', clients: { company_name: 'Curavino' } },
+    { amount: 999, received_amount: 0, status: 'cancelled', due_date: '2026-12-15', clients: { company_name: 'X' } },
+  ]
+  const summary = summarizeReceivables(rows, '2026-12', '2026-12-03')
+  assert.equal(summary.toReceive, 4700)
+  assert.equal(summary.count, 2)
+  assert.equal(summary.received, 1500)
+  assert.equal(summary.lateThisMonth, 1500)
+  assert.equal(summary.overdueBefore, 800)
+  const reply = receivablesReply(summary, brl)
+  assert.match(reply, /Dezembro\/2026 — a receber: R\$\s4\.700,00/)
+  assert.match(reply, /• Ruah — R\$\s1\.500,00 \(02\/12\)/)
+  assert.match(reply, /Atrasado de meses anteriores: R\$\s800,00/)
+})
