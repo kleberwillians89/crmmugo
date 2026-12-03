@@ -57,3 +57,16 @@ sendo o nome do lugar.
 - Worker: `supabase/functions/task-command-worker/index.ts` (`canActorUseScope`,
   `offerReserveAfterIncome`, confirmação `goal_contribution`).
 - Testes: `tests/cofrinhos-contador-whatsapp.test.mjs`.
+
+## Secretária que conversa (igual à IA da Ruah)
+
+Quando a mensagem não é um comando conhecido, a secretária não responde mais "não entendi" nem
+"você quer consultar seu dia…". Ela lê uma foto dos dados do CRM e responde em linguagem natural:
+tarefas de quem pergunta; a receber no mês e no próximo; recebido no mês; despesas do mês (Mugô e, para
+quem pode ver, Casa/Privado); reservas; e funil comercial. Financeiro e funil só aparecem para
+admin/gestor. Ela só lê: para registrar algo, explica qual comando mandar (que continua pedindo "sim").
+
+- Com o secret `ANTHROPIC_API_KEY` no Supabase, usa Claude (`claude-opus-5-5`, o mesmo da Ruah).
+- Sem ele, usa a OpenAI que a secretária já usa (`OPENAI_API_KEY` + `TASK_COMMAND_MODEL`).
+- `MUGO_ASSISTANT_MODEL` troca o modelo, se quiser.
+- No `task_command_events`, essas respostas aparecem com `processing_path = crm_answer`.

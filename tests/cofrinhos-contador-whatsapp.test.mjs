@@ -151,3 +151,33 @@ test('WhatsApp: quanto a Mugô tem para receber no mês', () => {
   assert.match(reply, /• Ruah — R\$\s1\.500,00 \(02\/12\)/)
   assert.match(reply, /Atrasado de meses anteriores: R\$\s800,00/)
 })
+
+import { answerWithLlm, isGenericClarify, snapshotText, toTurns, answerSystem } from '../supabase/functions/_shared/crmAnswerCore.js'
+
+test('secretária conversa no lugar do "não entendi", com os dados do CRM', async () => {
+  assert.ok(isGenericClarify('Você quer consultar seu dia, sua semana ou as tarefas de alguém da equipe?'))
+  assert.ok(isGenericClarify('Não entendi esse comando. Pode me dizer de outro jeito o que você precisa?'))
+  assert.equal(isGenericClarify('Qual data você quer colocar? Use dia, mês e ano para eu confirmar.'), false)
+  assert.equal(isGenericClarify('Registrar R$ 80,00 em mercado (Casa)?'), false)
+
+  const data = snapshotText({
+    receivables: { period: '2026-12', toReceive: 4700, count: 2, received: 1500, lateThisMonth: 1500, overdueBefore: 800, items: [{ client: 'Roove', amount: 3200, due_date: '2026-12-10' }] },
+    reserves: [{ name: 'Reserva Mugô', scope: 'business', balance: 320, target: 21000 }],
+  })
+  assert.match(data, /falta R\$\s4\.700,00 em 2 parcela/)
+  assert.match(data, /• A receber: Roove, R\$\s3\.200,00, vence 10\/12/)
+  assert.match(data, /Reserva Mugô \(Mugô\): R\$\s320,00/)
+
+  const turns = toTurns([{ direction: 'in', text_content: 'quanto a mugo tem para receber esse mes' }, { direction: 'out', text_content: 'Oi!' }], 'quanto a mugo tem para receber esse mes')
+  assert.deepEqual(turns.map((turn) => turn.role), ['user', 'assistant', 'user'].slice(-turns.length))
+  assert.equal(turns.at(-1).role, 'user')
+
+  let sent
+  const fetcher = async (url, init) => { sent = { url, body: JSON.parse(init.body), headers: init.headers }; return { ok: true, json: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Falta receber R$ 4.700,00 — sendo R$ 3.200,00 da Roove.' }] }) } }
+  const reply = await answerWithLlm({ anthropicKey: 'k', system: answerSystem({ memberName: 'Kleber Willians', todayIso: '2026-12-03' }), data, turns: [{ role: 'user', content: 'quanto falta receber?' }], fetcher })
+  assert.equal(sent.url, 'https://api.anthropic.com/v1/messages')
+  assert.equal(sent.body.model, 'claude-opus-5-5')
+  assert.match(sent.body.system[0].text, /Kleber/)
+  assert.equal(reply, 'Falta receber R$ 4.700,00, sendo R$ 3.200,00 da Roove.')
+  assert.equal(await answerWithLlm({ system: 's', data, turns: [{ role: 'user', content: 'x' }], fetcher }), null)
+})
