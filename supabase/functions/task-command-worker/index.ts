@@ -892,7 +892,9 @@ async function execute(admin: any, event: any, command: any) {
   }
   if(command.intent==='FINANCIAL_EXPENSE_REQUEST'){
     if(!Number.isFinite(command.amount)||command.amount<=0)return 'Qual foi o valor do gasto?'
-    const expenseScope=['household','private'].includes(command.financial_scope)?command.financial_scope:'business'
+    let expenseScope=['household','private'].includes(command.financial_scope)?command.financial_scope:'business'
+    // "mercado", "farmácia"… sugerem Casa; quem não vê a Casa lança na Mugô, como antes.
+    if(command.scope_inferred&&expenseScope!=='business'&&!(await canActorUseScope(admin,event,expenseScope)))expenseScope='business'
     if(expenseScope!=='business'&&!(await canActorUseScope(admin,event,expenseScope)))return `Seu perfil não pode lançar despesas ${scopeName(expenseScope)}.`
     if(!clean(command.category_name)&&!clean(command.description)){await saveAssistantSession(admin,event,{state:'awaiting_context',active_intent:'FINANCIAL_EXPENSE_REQUEST',context:{amount:command.amount,financial_scope:expenseScope},pending_action:'describe_expense',pending_entity_type:null,pending_entity_id:null});return `Com o que foram os ${brl(command.amount)}?`}
     const prior=await admin.from('financial_command_confirmations').select('id,amount,description,status').eq('organization_id',org).eq('team_member_id',event.team_member_id).eq('status','pending').gt('expires_at',new Date().toISOString()).maybeSingle()
@@ -901,7 +903,8 @@ async function execute(admin: any, event: any, command: any) {
     const inserted=await admin.from('financial_command_confirmations').insert({organization_id:org,command_event_id:event.id,team_member_id:event.team_member_id,amount:command.amount,description:clean(command.description||command.category_name||'Despesa'),category_name:clean(command.category_name||'')||null,action_type:'expense',payload:{financial_scope:expenseScope,date:command.due_date&&command.due_date<=today()?command.due_date:today()}}).select('id').single()
     if(inserted.error)throw inserted.error
     await recordEvent(admin,event,'financial_confirmation_requested','Confirmação financeira solicitada',event.raw_text,{confirmation_id:inserted.data.id,amount:command.amount})
-    return{status:'confirmation_required',reply:`Registrar ${brl(command.amount)} em ${clean(command.category_name||command.description||'Despesa')} (${SCOPE_LABEL[expenseScope]})?`}
+    const spentOn=command.due_date&&command.due_date<today()?` em ${command.due_date.slice(8,10)}/${command.due_date.slice(5,7)}`:''
+    return{status:'confirmation_required',reply:`Registrar ${brl(command.amount)} em ${clean(command.category_name||command.description||'Despesa')} (${SCOPE_LABEL[expenseScope]})${spentOn}?${command.scope_inferred&&expenseScope==='household'?' Se for da Mugô, responda “não” e mande de novo com “mugô” no fim.':''}`}
   }
   if(['CONFIRM_FINANCIAL','CANCEL_FINANCIAL'].includes(command.intent)){
     const resolved=await admin.from('financial_command_confirmations').select('*').eq('organization_id',org).eq('resolution_command_event_id',event.id).maybeSingle()
@@ -1484,7 +1487,7 @@ async function processEvent(admin: any, event: any) {
       || command.intent==='COLLECTION_AMOUNT_EDIT'
       // Cofrinhos, cliente novo e gasto da casa têm parser próprio e sempre confirmam antes de gravar.
       || (['GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','QUERY_RECEIVABLES_MONTH','QUERY_PAYABLES_MONTH'].includes(command.intent)&&Number(command.confidence)>=.95)
-      || (command.intent==='FINANCIAL_EXPENSE_REQUEST'&&command.scope_explicit&&Number(command.amount)>0&&clean(command.description||command.category_name))
+      || (command.intent==='FINANCIAL_EXPENSE_REQUEST'&&Number(command.confidence)>=.95&&Number(command.amount)>0&&clean(command.description||command.category_name)&&!/\s(?:e|tamb[eé]m)\s+(?:trabalhei|cria|crie|coloca|registra|marca|anota|recebi|terminei|finalizei|gastei|gastamos|paguei|pagamos)\b/iu.test(cleanedRaw))
       // Tarefa única, com título e data entendidos pelo parser: vai direto (o handler sempre pede confirmação
       // antes de gravar). Pedidos com mais de uma ação ("... e coloca pra Julia ...") continuam com a IA.
       || (command.intent==='CREATE_TASK'&&clean(command.title)&&command.due_date&&Number(command.confidence)>=.95&&!(Array.isArray(command.items)&&command.items.length>1)&&!/\b(?:e|tamb[eé]m)\s+(?:cria|crie|coloca|bota|registra|marca|anota|lan[cç]a)\b/iu.test(cleanedRaw))
