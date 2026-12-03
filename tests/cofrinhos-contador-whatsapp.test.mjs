@@ -198,3 +198,36 @@ test('ação proposta pela IA só passa com valor e dados mínimos', () => {
   assert.equal(sanitizeAction({ type: 'expense', amount: 80, description: 'Mercado', date: '2026-12-09' }, '2026-12-03').date, null)
   assert.equal(sanitizeAction({ type: 'reserve', amount: 500, scope: 'banco' }).scope, null)
 })
+
+import { payablesReply, summarizePayables } from '../supabase/functions/_shared/receivablesCore.js'
+
+test('WhatsApp: contas a pagar do mês e frases do dia a dia', () => {
+  for (const text of ['quanto tempos que pagar de contas no total', 'minhas despesas quanto é?', 'quanto falta pagar da casa', 'quanto gastamos esse mes', 'o que tenho pra pagar mês que vem']) assert.equal(parse(text).intent, 'QUERY_PAYABLES_MONTH', text)
+  assert.equal(parse('quanto falta pagar da casa').financial_scope, 'household')
+  assert.equal(parse('quanto a mugo vai receber esse mes?').intent, 'QUERY_RECEIVABLES_MONTH')
+  assert.equal(parse('quais despesas de novembro').intent, 'QUERY_EXPENSES')
+  assert.equal(parse('paguei 300 do aluguel casa').intent, 'FINANCIAL_EXPENSE_REQUEST')
+  const rows = [
+    { amount: 120, paid_amount: 0, status: 'pending', due_date: '2026-12-10', expenses: { name: 'Internet', financial_scope: 'household' } },
+    { amount: 40, paid_amount: 0, status: 'paid', due_date: '2026-12-01', expenses: { name: 'Canva', financial_scope: 'business' } },
+    { amount: 300, paid_amount: 100, status: 'partial', due_date: '2026-12-02', expenses: { name: 'Contador', financial_scope: 'business' } },
+    { amount: 90, paid_amount: 0, status: 'overdue', due_date: '2026-11-25', expenses: { name: 'Luz', financial_scope: 'household' } },
+    { amount: 999, paid_amount: 0, status: 'pending', due_date: '2026-12-05', expenses: { name: 'Apagada', financial_scope: 'business', deleted_at: '2026-12-01' } },
+    { amount: 50, paid_amount: 0, status: 'pending', due_date: '2026-12-05', expenses: { name: 'Privada', financial_scope: 'private' } },
+  ]
+  const summary = summarizePayables(rows, '2026-12', '2026-12-03', ['business', 'household'])
+  assert.deepEqual(Object.keys(summary).sort(), ['business', 'household'])
+  assert.equal(summary.business.total, 340)
+  assert.equal(summary.business.paid, 140)
+  assert.equal(summary.business.open, 200)
+  assert.equal(summary.business.lateThisMonth, 200)
+  assert.equal(summary.household.open, 120)
+  assert.equal(summary.household.overdueBefore, 90)
+  const reply = payablesReply(summary, '2026-12', brl)
+  assert.match(reply, /Dezembro\/2026 — falta pagar: R\$\s320,00/)
+  assert.match(reply, /• Internet — R\$\s120,00 \(10\/12\)/)
+  assert.match(payablesReply({}, '2026-12', brl), /Não há contas lançadas/)
+  const data = snapshotText({ payables: summary, payablesScopes: ['business', 'household'], failed: ['a receber'] })
+  assert.match(data, /CONTAS A PAGAR DA CASA no mês: total R\$\s120,00/)
+  assert.match(data, /NÃO CONSEGUI LER AGORA: a receber/)
+})
