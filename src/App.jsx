@@ -6,6 +6,7 @@ import "./commercial.css";
 import "./today-commercial.css";
 import "./growth.css";
 import "./theme-mugo.css";
+import "./layout-polish.css";
 import {
   listProposals as getProposals,
   createProposal,
@@ -572,10 +573,6 @@ export default function App() {
             Modo demonstração: envios e automações estão desativados.
           </div>
         )}
-        <PulseBell
-          alerts={pulseAlerts}
-          onOpen={() => handleNavigate("intelligence-attention")}
-        />
         <div className="mobile-topbar">
           <button
             type="button"
@@ -589,16 +586,23 @@ export default function App() {
           <span aria-hidden="true" />
         </div>
         <div className="content-container">
-          {(!whatsappDomainSection || ["contacts","collections"].includes(activePage)) && <SectionTabs page={activePage} onNavigate={handleNavigate} force={Boolean(whatsappDomainSection)} />}
-          {!whatsappDomainSection && (
-            <GlobalSearch
-              clients={clients}
-              proposals={proposals}
-              contracts={supabaseContracts}
-              installments={installments}
-              onOpen={(page) => handleNavigate(page)}
+          {/* Topo igual em todas as telas: busca + alertas numa linha, depois as abas da área. */}
+          <div className={`app-topbar${whatsappDomainSection ? " compact" : ""}`}>
+            {!whatsappDomainSection && (
+              <GlobalSearch
+                clients={clients}
+                proposals={proposals}
+                contracts={supabaseContracts}
+                installments={installments}
+                onOpen={(page) => handleNavigate(page)}
+              />
+            )}
+            <PulseBell
+              alerts={pulseAlerts}
+              onOpen={() => handleNavigate("intelligence-attention")}
             />
-          )}
+          </div>
+          {(!whatsappDomainSection || ["contacts","collections"].includes(activePage)) && <SectionTabs page={activePage} onNavigate={handleNavigate} force={Boolean(whatsappDomainSection)} />}
           {loading && !hasLoaded ? (
             <PageSkeleton
               type={

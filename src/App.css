@@ -207,7 +207,7 @@ body:has(.whatsapp-shell) {
   border: 0;
   background: transparent;
   color: #6f8993;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -267,7 +267,7 @@ body:has(.whatsapp-shell) {
 .nav-item small {
   margin-left: auto;
   color: #6f8993;
-  font-size: 9px;
+  font-size: 11px;
   white-space: nowrap;
 }
 .sidebar-footer {
@@ -466,7 +466,7 @@ body:has(.whatsapp-shell) {
   display: block;
   margin-top: 6px;
   color: #a9c1ca;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .cards-grid {
@@ -627,7 +627,7 @@ body:has(.whatsapp-shell) {
   display: block;
   margin-top: 3px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .metric-card-tooltip-excess,
 .metric-card-tooltip-empty {
@@ -906,7 +906,7 @@ textarea {
 .form-section > header p {
   margin: 0;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.5;
 }
 .form-section-grid {
@@ -938,7 +938,7 @@ textarea {
 .field-message {
   display: block;
   margin-top: 6px;
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.45;
 }
 .field-help {
@@ -988,7 +988,7 @@ textarea {
 .value-preview span {
   display: block;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .value-preview strong {
   display: block;
@@ -1011,7 +1011,7 @@ textarea {
   display: block;
   margin-top: 5px;
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
   line-height: 1.4;
 }
 .internal-note {
@@ -1027,7 +1027,7 @@ textarea {
 .internal-note p {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.55;
 }
 .proposal-form-summary {
@@ -1056,7 +1056,7 @@ textarea {
 .summary-card > header p {
   margin: 0 0 5px;
   color: var(--brand);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -1088,13 +1088,13 @@ textarea {
 }
 .summary-card dt {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .summary-card dd {
   margin: 0;
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   text-align: right;
   text-overflow: ellipsis;
@@ -1112,11 +1112,11 @@ textarea {
   justify-content: space-between;
   gap: 12px;
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: 11px;
 }
 .completion > div strong {
   color: var(--brand);
-  font-size: 10px;
+  font-size: 11px;
 }
 .completion-track {
   height: 6px;
@@ -1136,7 +1136,7 @@ textarea {
   display: block;
   margin-top: 7px;
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .form-action-bar {
   display: grid;
@@ -1154,7 +1154,7 @@ textarea {
 .form-action-bar small {
   grid-column: span 2;
   color: var(--warning);
-  font-size: 8px;
+  font-size: 11px;
   text-align: center;
 }
 
@@ -1226,7 +1226,7 @@ textarea {
 .proposal-table th {
   color: var(--text-muted);
   background: var(--surface-muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.055em;
   text-transform: uppercase;
@@ -1309,7 +1309,7 @@ textarea {
   display: block;
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1348,19 +1348,19 @@ textarea {
   display: block;
   margin-bottom: 5px;
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .contract-row > div > strong {
   display: block;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.4;
 }
 .contract-row small {
   display: block;
   margin-top: 4px;
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .contract-client {
   min-width: 0;
@@ -1589,7 +1589,7 @@ textarea {
   display: block;
   margin-bottom: 7px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.03em;
 }
@@ -1669,7 +1669,7 @@ textarea {
   border-radius: 99px;
   background: var(--brand);
   color: #fff;
-  font-size: 9px;
+  font-size: 11px;
 }
 .filter-row label {
   flex: 0 0 auto;
@@ -1677,13 +1677,13 @@ textarea {
 }
 .filter-row label > span {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .filter-row select {
   min-width: 125px;
   min-height: 38px;
   padding-block: 7px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .clear-filters {
   flex: 0 0 auto;
@@ -1692,7 +1692,7 @@ textarea {
   border: 0;
   background: transparent;
   color: var(--brand);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
 }
 .proposals-view {
@@ -1716,7 +1716,7 @@ textarea {
 }
 .results-heading small {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .proposal-list-table {
   width: 100%;
@@ -1732,7 +1732,7 @@ textarea {
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-muted);
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.055em;
   text-align: left;
@@ -1792,7 +1792,7 @@ textarea {
 .client-cell small {
   margin-top: 3px;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .money-cell {
   color: var(--text-primary) !important;
@@ -1808,7 +1808,7 @@ textarea {
   padding: 5px 7px;
   border: 1px solid;
   border-radius: 99px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 650;
   white-space: nowrap;
 }
@@ -1885,7 +1885,7 @@ textarea {
   border-radius: 7px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   text-align: left;
 }
 .proposal-actions-menu button:hover,
@@ -1940,12 +1940,12 @@ textarea {
   border-radius: 99px;
   background: #e5eaee;
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: 11px;
 }
 .pipeline-column > header p {
   margin: 1px 0 0;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 650;
 }
 .pipeline-dot {
@@ -2012,13 +2012,13 @@ textarea {
 .pipeline-card-head small {
   margin-top: 3px;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .pipeline-service {
   min-height: 30px;
   margin: 13px 0;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.45;
 }
 .pipeline-card dl {
@@ -2034,13 +2034,13 @@ textarea {
 .pipeline-card dt,
 .pipeline-values span {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .pipeline-card dd {
   margin: 3px 0 0;
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2102,7 +2102,7 @@ textarea {
   max-width: 340px;
   margin: 7px 0 15px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.55;
 }
 .proposal-empty .button {
@@ -2149,7 +2149,7 @@ textarea {
 .proposal-details > header p {
   margin: 0 0 6px;
   color: var(--brand);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -2178,7 +2178,7 @@ textarea {
 .details-values span {
   display: block;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .details-values strong {
   display: block;
@@ -2202,7 +2202,7 @@ textarea {
 }
 .details-list dt {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .details-list dd {
   margin: 5px 0 0;
@@ -2554,7 +2554,7 @@ textarea {
   }
   .mobile-card-values span {
     color: var(--text-muted);
-    font-size: 8px;
+    font-size: 11px;
   }
   .mobile-card-values strong {
     display: block;
@@ -2706,7 +2706,7 @@ textarea {
 }
 .now-card > span {
   color: var(--brand);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -2727,7 +2727,7 @@ textarea {
 .now-card small {
   margin: 0;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .now-card small {
   grid-column: 3;
@@ -2898,7 +2898,7 @@ textarea {
   display: block;
   margin-top: 4px;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .duration-list strong,
 .risk-list strong {
@@ -2949,7 +2949,7 @@ textarea {
 .service-card span,
 .service-card em {
   color: var(--brand);
-  font-size: 9px;
+  font-size: 11px;
   font-style: normal;
   font-weight: 700;
   text-transform: uppercase;
@@ -2983,7 +2983,7 @@ textarea {
 }
 .service-card dt {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .service-card dd {
   margin: 5px 0 0;
@@ -3110,7 +3110,7 @@ textarea {
 }
 .import-document > small {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 @media (max-width: 900px) {
   .conversion-summary {
@@ -3145,7 +3145,7 @@ textarea {
 .check-status {
   padding: 5px 8px;
   border-radius: 99px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   text-align: center;
 }
@@ -3178,7 +3178,7 @@ textarea {
 }
 .client-head dt {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .client-head dd {
   margin: 5px 0 0;
@@ -3211,7 +3211,7 @@ textarea {
   display: block;
   margin-top: 4px;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .table-link {
   padding: 0;
@@ -3319,7 +3319,7 @@ textarea {
 .confidence-summary {
   padding: 8px 12px;
   border-radius: 99px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -3360,7 +3360,7 @@ textarea {
   font-weight: 750;
 }
 .extraction-field em {
-  font-size: 8px;
+  font-size: 11px;
   font-style: normal;
   color: var(--text-muted);
   white-space: nowrap;
@@ -3371,7 +3371,7 @@ textarea {
 }
 .extraction-field small {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.5;
 }
 .extraction-field.needs-review {
@@ -3490,7 +3490,7 @@ textarea {
 .review-summary label {
   display: grid;
   gap: 7px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 750;
 }
 .review-accordion {
@@ -3521,7 +3521,7 @@ textarea {
   border-radius: 99px;
   background: var(--surface-muted);
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .review-accordion-content {
   padding: 0 16px 16px;
@@ -3537,7 +3537,7 @@ textarea {
   min-width: 0;
 }
 .source-excerpt {
-  font-size: 9px;
+  font-size: 11px;
 }
 .source-excerpt summary {
   cursor: pointer;
@@ -3560,7 +3560,7 @@ textarea {
 .missing-fields p {
   margin: 5px 0 9px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.5;
 }
 .review-services {
@@ -3596,12 +3596,12 @@ textarea {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .related-proposal {
   display: grid;
   gap: 7px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 .confidence-summary {
@@ -3777,7 +3777,7 @@ textarea {
 .assistant-panel header p {
   margin: 5px 0 0;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .assistant-panel header {
   display: flex;
@@ -3799,7 +3799,7 @@ textarea {
 }
 .assistant-history small {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .assistant-answer {
   margin: 10px 0;
@@ -3885,7 +3885,7 @@ textarea {
 }
 .whatsapp-modal dt {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .whatsapp-modal dd {
   margin: 4px 0 0;
@@ -4139,7 +4139,7 @@ textarea {
   border-radius: 10px;
   background: #eef5f7;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
 }
 .intelligence-loading {
   margin: 0;
@@ -4176,7 +4176,7 @@ textarea {
 .intelligence-section > header p {
   margin: 0 0 3px;
   color: var(--brand);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.11em;
   text-transform: uppercase;
@@ -4210,7 +4210,7 @@ textarea {
 .intelligence-summary span {
   display: block;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.3;
 }
 .intelligence-summary strong {
@@ -4243,7 +4243,7 @@ textarea {
 .severity {
   padding: 5px 6px;
   border-radius: 99px;
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 750;
   text-align: center;
 }
@@ -4265,12 +4265,12 @@ textarea {
 .insight-list p {
   margin: 4px 0;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.45;
 }
 .insight-list small {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .recommendation-list {
   display: grid;
@@ -4299,7 +4299,7 @@ textarea {
   border-radius: 7px;
   background: var(--brand);
   color: #fff;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 750;
 }
 .recommendation-list strong,
@@ -4307,13 +4307,13 @@ textarea {
   display: block;
 }
 .recommendation-list strong {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.45;
 }
 .recommendation-list span {
   margin-top: 4px;
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
   line-height: 1.45;
 }
 .opportunity-grid {
@@ -4330,7 +4330,7 @@ textarea {
 }
 .opportunity-grid article > span {
   color: var(--brand);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -4345,13 +4345,13 @@ textarea {
 .opportunity-grid article > strong {
   display: block;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
 }
 .opportunity-grid p {
   min-height: 44px;
   margin: 9px 0;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.5;
 }
 .opportunity-grid footer {
@@ -4368,7 +4368,7 @@ textarea {
 }
 .opportunity-grid footer small {
   color: var(--text-muted);
-  font-size: 7px;
+  font-size: 11px;
   text-align: right;
 }
 .health-forecast-grid {
@@ -4401,7 +4401,7 @@ textarea {
 }
 .health-score span {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .health-components {
   display: grid;
@@ -4416,7 +4416,7 @@ textarea {
 }
 .health-components span,
 .health-components strong {
-  font-size: 8px;
+  font-size: 11px;
 }
 .health-components strong {
   text-align: right;
@@ -4450,7 +4450,7 @@ textarea {
 .forecast-grid small {
   display: block;
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
   line-height: 1.5;
 }
 .forecast-grid strong {
@@ -4474,7 +4474,7 @@ textarea {
   border-radius: 9px;
   background: var(--surface);
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 650;
 }
 .revenue-tabs button.active {
@@ -4494,10 +4494,10 @@ textarea {
 }
 .intelligence-bars span {
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
 }
 .intelligence-bars strong {
-  font-size: 10px;
+  font-size: 11px;
 }
 .commercial-timeline {
   position: relative;
@@ -4534,7 +4534,7 @@ textarea {
 }
 .commercial-timeline time {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .commercial-timeline article > span {
   width: fit-content;
@@ -4543,17 +4543,17 @@ textarea {
   border-radius: 99px;
   background: var(--brand-soft);
   color: var(--brand);
-  font-size: 7px;
+  font-size: 11px;
   font-weight: 700;
 }
 .commercial-timeline strong {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
 }
 .commercial-timeline p {
   margin: 3px 0 0;
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .central-ai-copy,
 .intelligence-empty {
@@ -4677,7 +4677,7 @@ textarea {
   border-radius: 10px;
   background: var(--surface);
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .setup-form-summary strong {
   display: block;
@@ -4700,12 +4700,12 @@ textarea {
 .contract-payment-row small {
   display: block;
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .contract-payment-row > div > strong {
   display: block;
   margin: 3px 0;
-  font-size: 10px;
+  font-size: 11px;
 }
 .contract-payment-row > .row-actions {
   justify-content: flex-end;
@@ -4736,7 +4736,7 @@ textarea {
 }
 .setup-payment-modal dt {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .setup-payment-modal dd {
   margin: 5px 0 0;
@@ -4770,7 +4770,7 @@ textarea {
   border: 1px solid var(--border-subtle);
   border-radius: 11px;
   background: var(--surface-muted);
-  font-size: 10px !important;
+  font-size: 11px !important;
   line-height: 1.5;
 }
 .strong-confirm input {
@@ -4791,7 +4791,7 @@ textarea {
 .client-financial-header p {
   margin: 0;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .client-financial-grid {
   display: grid;
@@ -4909,13 +4909,13 @@ textarea {
 }
 .pix-payment-panel dt {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .pix-payment-panel dd {
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
 }
 .pix-feedback .feedback-message {
@@ -4937,7 +4937,7 @@ textarea {
 .whatsapp-modal .pix-payment-panel .button {
   min-height: 36px;
   padding: 8px 11px;
-  font-size: 10px;
+  font-size: 11px;
 }
 @media (max-width: 600px) {
   .pix-payment-panel,
@@ -5229,7 +5229,7 @@ textarea {
 .link-record-list em {
   flex: 0 0 auto;
   color: var(--brand);
-  font-size: 9px;
+  font-size: 11px;
   font-style: normal;
 }
 .link-record-list {
@@ -5341,7 +5341,7 @@ textarea {
 .technical-error summary {
   cursor: pointer;
   color: inherit;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 .technical-error dl {
@@ -5351,7 +5351,7 @@ textarea {
   padding: 8px;
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.05);
-  font-size: 9px;
+  font-size: 11px;
 }
 .technical-error dl > div {
   display: grid;
@@ -5490,7 +5490,7 @@ textarea {
 }
 .contract-portfolio-grid span {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
   line-height: 1.35;
 }
@@ -5519,7 +5519,7 @@ textarea {
 .contract-list-panel header p {
   margin: 5px 0 0;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .contract-list-head,
 .contract-premium-row {
@@ -5536,7 +5536,7 @@ textarea {
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-muted);
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
 }
 .contract-premium-row {
@@ -5575,7 +5575,7 @@ textarea {
 }
 .contract-list-client small {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .status-dot {
   flex: 0 0 auto;
@@ -5636,7 +5636,7 @@ textarea {
 .drawer-topbar small {
   margin-bottom: 4px;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .drawer-topbar strong {
   font-size: 15px;
@@ -5666,7 +5666,7 @@ textarea {
   font-size: 11px;
 }
 .contract-status-dot {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 750;
 }
 .contract-status-dot.active {
@@ -5698,7 +5698,7 @@ textarea {
 .contract-executive-values span {
   display: block;
   color: #aebfc6;
-  font-size: 9px;
+  font-size: 11px;
 }
 .contract-executive-values strong {
   display: block;
@@ -5733,7 +5733,7 @@ textarea {
 }
 .contract-financial-grid span {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 650;
   line-height: 1.35;
 }
@@ -5779,7 +5779,7 @@ textarea {
 .contract-premium-drawer .service-responsibility-card > div > span,
 .contract-premium-drawer .service-responsibility-card small {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .contract-document-grid {
   display: grid;
@@ -5807,7 +5807,7 @@ textarea {
   margin-top: 3px;
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -5828,7 +5828,7 @@ textarea {
 }
 .contract-timeline time {
   color: var(--brand);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 750;
   text-transform: capitalize;
 }
@@ -5840,7 +5840,7 @@ textarea {
 .empty-inline {
   margin: 5px 0 0;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.55;
 }
 .details-list {
@@ -6041,7 +6041,7 @@ textarea {
 }
 .deletion-impact-grid span {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .deletion-impact-grid strong {
   margin-top: 4px;
@@ -6130,7 +6130,7 @@ textarea {
   border-radius: 99px;
   background: var(--danger);
   color: #fff;
-  font-size: 8px;
+  font-size: 11px;
 }
 .pulse-bell > span {
   display: flex;
@@ -6140,7 +6140,7 @@ textarea {
   min-width: 18px;
   padding: 3px;
   border-radius: 99px;
-  font-size: 7px;
+  font-size: 11px;
   font-style: normal;
 }
 .pulse-bell i.critical {
@@ -6169,7 +6169,7 @@ textarea {
 }
 .pulse-daily span {
   color: #78c5df;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 750;
   text-transform: uppercase;
 }
@@ -6192,7 +6192,7 @@ textarea {
   padding: 6px 9px;
   border-radius: 99px;
   background: rgba(255, 255, 255, 0.09);
-  font-size: 9px;
+  font-size: 11px;
 }
 .pulse-page {
   padding-bottom: 96px;
@@ -6215,7 +6215,7 @@ textarea {
 }
 .pulse-score-grid span {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .pulse-score-grid strong {
   margin: 7px 0;
@@ -6272,7 +6272,7 @@ textarea {
   align-items: center;
   gap: 8px;
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .pulse-alert > header time {
   margin-left: auto;
@@ -6313,13 +6313,13 @@ textarea {
 .pulse-alert summary {
   cursor: pointer;
   color: var(--brand);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
 }
 .pulse-alert details li {
   margin: 5px 0;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .pulse-alert footer {
   display: flex;
@@ -6396,7 +6396,7 @@ textarea {
 }
 .causal-insight-grid article > span {
   color: var(--brand);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 750;
   text-transform: uppercase;
 }
@@ -6409,7 +6409,7 @@ textarea {
   margin: 0 0 12px;
   padding-left: 17px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.55;
 }
 .causal-insight-grid small {
@@ -6492,7 +6492,7 @@ textarea {
 }
 .audit-timeline time {
   color: var(--brand);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 .audit-timeline p {
@@ -6522,7 +6522,7 @@ textarea {
 }
 .health-grid span {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   text-transform: capitalize;
 }
 .health-grid strong {
@@ -6599,7 +6599,7 @@ textarea {
 }
 .whatsapp-summary span {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .whatsapp-summary strong {
   font-size: 22px;
@@ -6727,12 +6727,12 @@ textarea {
 .conversation-copy time,
 .conversation-copy small {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .conversation-copy p {
   margin: 5px 0;
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: 11px;
 }
 .conversation-badges {
   display: flex !important;
@@ -6743,7 +6743,7 @@ textarea {
   border-radius: 99px;
   background: #e8f1f4;
   color: var(--brand);
-  font-size: 7px;
+  font-size: 11px;
   font-style: normal;
 }
 .conversation-badges i.collection {
@@ -6761,7 +6761,7 @@ textarea {
   border-radius: 99px;
   background: var(--brand);
   color: #fff;
-  font-size: 7px;
+  font-size: 11px;
 }
 .chat-panel {
   min-width: 0;
@@ -6785,7 +6785,7 @@ textarea {
 .chat-panel > header small {
   margin-top: 3px;
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .chat-actions {
   display: flex;
@@ -6801,7 +6801,7 @@ textarea {
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
   background: var(--surface);
-  font-size: 8px;
+  font-size: 11px;
 }
 .message-history {
   display: flex;
@@ -6826,7 +6826,7 @@ textarea {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.55;
 }
 .message-history footer {
@@ -6836,7 +6836,7 @@ textarea {
   gap: 5px;
   margin-top: 5px;
   color: var(--text-muted);
-  font-size: 7px;
+  font-size: 11px;
 }
 .message-history footer span {
   padding: 2px 4px;
@@ -6875,7 +6875,7 @@ textarea {
 }
 .client-context header span {
   color: var(--brand);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
 }
@@ -6885,7 +6885,7 @@ textarea {
 }
 .client-context header small {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .client-context dl {
   display: grid;
@@ -6901,12 +6901,12 @@ textarea {
 }
 .client-context dt {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .client-context dd {
   margin: 0;
   text-align: right;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
 }
 .context-actions {
@@ -6919,14 +6919,14 @@ textarea {
   color: var(--text-muted);
 }
 .context-empty p {
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.5;
 }
 .whatsapp-empty {
   margin: auto;
   padding: 30px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   text-align: center;
 }
 .mobile-back {
@@ -6959,7 +6959,7 @@ textarea {
 .whatsapp-table-card header small {
   margin-top: 4px;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .whatsapp-table {
   display: grid;
@@ -6982,7 +6982,7 @@ textarea {
 .whatsapp-table article small {
   margin-top: 3px;
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .template-card {
   max-width: 760px;
@@ -6995,11 +6995,11 @@ textarea {
 }
 .template-card header span {
   color: var(--brand);
-  font-size: 9px;
+  font-size: 11px;
 }
 .template-card > p {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .template-card dl {
   display: grid;
@@ -7013,11 +7013,11 @@ textarea {
 }
 .template-card dt {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .template-card dd {
   margin: 6px 0 0;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
 }
 @media (max-width: 1180px) {
@@ -7095,7 +7095,7 @@ textarea {
   align-items: center;
   gap: 7px;
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .chat-management select {
   min-height: 30px;
@@ -7104,7 +7104,7 @@ textarea {
 .chat-management small {
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 7px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -7161,7 +7161,7 @@ textarea {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.8);
   color: var(--text-muted);
-  font-size: 7px;
+  font-size: 11px;
   backdrop-filter: blur(8px);
 }
 .sidebar-collapsed .version-badge {
@@ -7204,7 +7204,7 @@ textarea {
   gap: 12px;
   padding: 8px 0;
   border-bottom: 1px solid var(--border-subtle);
-  font-size: 9px;
+  font-size: 11px;
 }
 .usage-bars {
   display: grid;
@@ -7215,7 +7215,7 @@ textarea {
   grid-template-columns: 76px 1fr 28px;
   align-items: center;
   gap: 8px;
-  font-size: 8px;
+  font-size: 11px;
 }
 .usage-bars i {
   height: 7px;
@@ -7265,7 +7265,7 @@ textarea {
 }
 .templates-header span {
   color: var(--brand);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 750;
   text-transform: uppercase;
 }
@@ -7275,13 +7275,13 @@ textarea {
 .templates-header p {
   margin: 0;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .templates-header label {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 9px;
+  font-size: 11px;
 }
 .templates-header input {
   width: 16px;
@@ -7307,7 +7307,7 @@ textarea {
 }
 .template-metrics span {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .template-metrics strong {
   margin-top: 7px;
@@ -7351,14 +7351,14 @@ textarea {
 .template-item header small {
   margin-top: 4px;
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .template-item header > span {
   height: fit-content;
   padding: 4px 7px;
   border-radius: 99px;
   background: var(--surface-muted);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 750;
 }
 .template-item dl {
@@ -7374,11 +7374,11 @@ textarea {
 }
 .template-item dt {
   color: var(--text-muted);
-  font-size: 7px;
+  font-size: 11px;
 }
 .template-item dd {
   margin: 4px 0 0;
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 700;
 }
 .template-item > p {
@@ -7386,7 +7386,7 @@ textarea {
   overflow: hidden;
   margin: 0;
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.55;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -7405,7 +7405,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 8px;
+  font-size: 11px;
 }
 .template-item footer button {
   border: 0;
@@ -7444,11 +7444,11 @@ textarea {
 }
 .template-drawer dt {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .template-drawer dd {
   margin: 5px 0 0;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 .template-drawer h3 {
@@ -7734,7 +7734,7 @@ textarea {
 .installment-list-panel p {
   margin: 5px 0 0;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .finance-simple-filters > header button {
   border: 0;
@@ -7750,7 +7750,7 @@ textarea {
 }
 .finance-simple-filters label {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .finance-simple-filters input,
 .finance-simple-filters select {
@@ -7778,7 +7778,7 @@ textarea {
 }
 .revenue-origin-card header span {
   color: var(--brand);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 750;
   text-transform: uppercase;
 }
@@ -7798,7 +7798,7 @@ textarea {
 }
 .revenue-origin-card dt {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .revenue-origin-card dd {
   margin: 6px 0 0;
@@ -7810,7 +7810,7 @@ textarea {
   gap: 16px;
   margin-top: 13px;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .installment-list-panel {
   padding: 0;
@@ -7834,13 +7834,13 @@ textarea {
   padding: 10px 18px;
   background: var(--surface-muted);
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 750;
 }
 .installment-list-row {
   padding: 13px 18px;
   border-top: 1px solid var(--border-subtle);
-  font-size: 10px;
+  font-size: 11px;
 }
 .revenue-type,
 .installment-status {
@@ -7849,7 +7849,7 @@ textarea {
   border-radius: 99px;
   background: var(--brand-soft);
   color: var(--brand);
-  font-size: 8px;
+  font-size: 11px;
   white-space: nowrap;
 }
 .revenue-type.setup,
@@ -7885,7 +7885,7 @@ textarea {
   border: 1px solid var(--border-subtle);
   border-radius: 7px;
   background: var(--surface);
-  font-size: 8px;
+  font-size: 11px;
 }
 .installment-form-modal {
   width: min(900px, 100%);
@@ -7901,7 +7901,7 @@ textarea {
 }
 .installment-form-modal header span {
   color: var(--brand);
-  font-size: 8px;
+  font-size: 11px;
   text-transform: uppercase;
 }
 .installment-form-modal h2 {
@@ -7976,7 +7976,7 @@ textarea {
 }
 .installment-details-drawer dt {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .installment-details-drawer dd {
   margin: 5px 0 0;
@@ -8030,7 +8030,7 @@ textarea {
     display: block;
     margin-bottom: 4px;
     color: var(--text-muted);
-    font-size: 8px;
+    font-size: 11px;
   }
   .installment-actions button {
     min-height: 40px;
@@ -8340,7 +8340,7 @@ textarea {
 .dashboard-daily-list article small,
 .dashboard-daily-list article span {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .dashboard-daily-list article span {
   flex: 0 0 auto;
@@ -8925,7 +8925,7 @@ textarea {
 .product-breadcrumbs.compact {
   min-height: 0;
   margin-bottom: 4px;
-  font-size: 9px;
+  font-size: 11px;
 }
 .integration-directory {
   overflow: hidden;

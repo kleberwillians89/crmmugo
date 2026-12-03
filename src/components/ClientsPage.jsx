@@ -36,6 +36,7 @@ import { normalizeService } from "../lib/normalizeService";
 import { Plus, Search, X } from "lucide-react";
 import { compareClients } from "../lib/clientDeduplication";
 import { listClientMergeHistory } from "../services/data/clientMergeRepository";
+import { statusLabel } from '../config/statusLabels'
 import { updateStatus as updateProposalStatus } from "../services/data/proposalsRepository";
 
 const empty = {
@@ -376,7 +377,7 @@ function ClientCenter({ id, onBack }) {
         <dl>
           <div>
             <dt>Status</dt>
-            <dd>{client.status}</dd>
+            <dd>{statusLabel('client', client.status)}</dd>
           </div>
           <div>
             <dt>Contato comercial</dt>
@@ -981,7 +982,7 @@ export function ClientsPage() {
                     {client.contact_name || "Não informado"}
                     <small>{client.phone || "Sem telefone"}</small>
                   </td>
-                  <td>{client.status}</td>
+                  <td>{statusLabel('client', client.status)}</td>
                   <td>
                     {client.activeContract?.contract_number || "Sem contrato"}
                   </td>
