@@ -5,6 +5,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { HELP_TEXT, REFERENTIAL_ALL_WORDS, parseMultiSelection, parseNamedDelegation, parseSelfTask, selectionActionIntent, REFERENTIAL_ORDINAL_MAP, foldReferential, foldText, hasExplicitWriteSignal, isTaskCreationCommandOnly, parseInternalCommand, parseTaskSchedule, resolveRelativeDate, splitInlineNumberedList, taskShortId, taskTitleFromText } from '../_shared/internalCommandCore.js'
 import { getMemberTaskReadModel } from '../_shared/internalAssistantReadModel.js'
 import { SCOPE_LABEL, goalBalance, pickGoal, reserveSuggestion, reservesReply } from '../_shared/reservesCore.js'
+import { receivablePeriod, receivablesReply, summarizeReceivables } from '../_shared/receivablesCore.js'
+import { answerSystem, answerWithLlm, isGenericClarify, snapshotText, toTurns } from '../_shared/crmAnswerCore.js'
 import { collectionConfirmation, collectionPhoneOptions, collectionPhoneQuestion, parseCollectionAmount } from '../_shared/collectionCore.js'
 import { asaasConfigFromEnv, ensureAsaasCharge } from '../_shared/asaasCore.js'
 import { prospectReplyAction } from '../_shared/prospectReminderCore.js'
@@ -36,10 +38,10 @@ const formatRegisteredAt = (createdAt: string) => {
 // HELP nunca é fallback universal — reservado para pedidos explícitos de ajuda (ver GREETING_PATTERN/
 // HELP_PATTERN no parser). Texto livre não reconhecido recebe uma pergunta de esclarecimento genérica.
 const CLARIFY_TEXT = 'Não entendi esse comando. Pode me dizer de outro jeito o que você precisa?'
-const ALLOWED_INTENTS = new Set(['CREATE_TASK','LIST_TODAY','LIST_MINE','LIST_TEAM','LIST_OVERDUE','DAY_SUMMARY','WEEK_SUMMARY','PLAN_MY_DAY','COMPLETE_TASK','START_TASK','CANCEL_TASK','UPDATE_TASK_STATUS','MOVE_TASK','SET_PRIORITY','ASSIGN_TASK','LIST_WAITING_ATTENDANCE','ASSIGN_CONVERSATION','TAKE_CONVERSATION','PAUSE_AUTOMATION','RESUME_AUTOMATION','LIST_PENDING_CHARGES','ACTIVITY_START','ACTIVITY_COMPLETE','ACTIVITY_DATE_RESOLUTION','RECORD_DECISION','RECORD_OBSERVATION','RECORD_TIME','RECORD_PROPOSAL','UPDATE_PROPOSAL','ATTACH_PROPOSAL_FILE','FINANCIAL_EXPENSE_REQUEST','FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','CONFIRM_FINANCIAL','CANCEL_FINANCIAL','COLLECTION_ACTIVITY','COLLECTION_SEND','FOLLOW_UP','CLIENT_UPDATE','DOCUMENT','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_EXPENSES','QUERY_PENDING_CONFIRMATIONS','QUERY_WEEKLY_HOURS','GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','HELP'])
+const ALLOWED_INTENTS = new Set(['CREATE_TASK','LIST_TODAY','LIST_MINE','LIST_TEAM','LIST_OVERDUE','DAY_SUMMARY','WEEK_SUMMARY','PLAN_MY_DAY','COMPLETE_TASK','START_TASK','CANCEL_TASK','UPDATE_TASK_STATUS','MOVE_TASK','SET_PRIORITY','ASSIGN_TASK','LIST_WAITING_ATTENDANCE','ASSIGN_CONVERSATION','TAKE_CONVERSATION','PAUSE_AUTOMATION','RESUME_AUTOMATION','LIST_PENDING_CHARGES','ACTIVITY_START','ACTIVITY_COMPLETE','ACTIVITY_DATE_RESOLUTION','RECORD_DECISION','RECORD_OBSERVATION','RECORD_TIME','RECORD_PROPOSAL','UPDATE_PROPOSAL','ATTACH_PROPOSAL_FILE','FINANCIAL_EXPENSE_REQUEST','FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','CONFIRM_FINANCIAL','CANCEL_FINANCIAL','COLLECTION_ACTIVITY','COLLECTION_SEND','FOLLOW_UP','CLIENT_UPDATE','DOCUMENT','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_EXPENSES','QUERY_PENDING_CONFIRMATIONS','QUERY_WEEKLY_HOURS','GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','QUERY_RECEIVABLES_MONTH','HELP'])
 // Comandos que expõem ou movimentam financeiro empresarial/comercial sensível: exigem admin ou manager.
 // Tarefas, atividades, horas, observações e solicitação de despesa continuam liberadas ao operador.
-const FINANCIAL_ADMIN_INTENTS = new Set(['FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','COLLECTION_SEND','COLLECTION_AMOUNT_EDIT','LIST_PENDING_CHARGES','RECORD_PROPOSAL','UPDATE_PROPOSAL','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_EXPENSES'])
+const FINANCIAL_ADMIN_INTENTS = new Set(['FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','COLLECTION_SEND','COLLECTION_AMOUNT_EDIT','LIST_PENDING_CHARGES','RECORD_PROPOSAL','UPDATE_PROPOSAL','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_RECEIVABLES_MONTH','QUERY_EXPENSES'])
 
 // Contexto estruturado (intenção pendente, itens numerados já apresentados, últimas trocas) — a IA
 // resolve continuação/referência/ambiguidade a partir disso, nunca inventando IDs ou registros.
@@ -207,6 +209,66 @@ async function offerReserveAfterIncome(admin:any,event:any,amount:number,source:
     if(inserted.error)return null
     return `\n\nGuardar primeiro: separar ${brl(value)} (${percentage}%) para ${goal.name}? Responda “sim” ou “não”.`
   }catch{return null}
+}
+
+// Foto dos dados do CRM para a secretária conversar (só leitura, respeitando o perfil de quem pergunta).
+async function crmSnapshot(admin:any,event:any){
+  const org=event.organization_id,now=today(),period=now.slice(0,7)
+  const [y,m]=period.split('-').map(Number),next=m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`
+  const [ny,nm]=next.split('-').map(Number),afterNext=nm===12?`${ny+1}-01-01`:`${ny}-${String(nm+1).padStart(2,'0')}-01`
+  const sections:any={}
+  const safe=async(fn:()=>Promise<void>)=>{try{await fn()}catch(error:any){console.log(JSON.stringify({event:'crm_snapshot_section_failed',message:clean(error?.message,200)}))}}
+  await safe(async()=>{const model=await getMemberTaskReadModel(admin,org,event.team_member_id,now);sections.tasks={today:model.candidateItems.filter((item:any)=>item.due_date===now),overdue:model.candidateItems.filter((item:any)=>item.due_date<now)}})
+  const financeAdmin=await isAdminActor(admin,event)
+  if(financeAdmin){
+    await safe(async()=>{
+      const rows=await admin.from('invoice_installments').select('amount,received_amount,projected_brl_amount,actual_brl_amount,status,due_date,reference_month,clients(company_name,trade_name)').eq('organization_id',org).lt('due_date',afterNext).not('status','in','(cancelled,refunded,failed)').limit(3000)
+      if(rows.error)throw rows.error
+      sections.receivables=summarizeReceivables(rows.data||[],period,now)
+      sections.nextReceivables=summarizeReceivables(rows.data||[],next,now)
+    })
+    await safe(async()=>{
+      const rows=await admin.from('invoice_installments').select('received_amount').eq('organization_id',org).eq('status','paid').gte('paid_at',`${period}-01T00:00:00-03:00`)
+      if(rows.error)throw rows.error
+      sections.receivedMonth=(rows.data||[]).reduce((sum:number,row:any)=>sum+Number(row.received_amount||0),0)
+    })
+    await safe(async()=>{
+      const rows=await admin.from('commercial_opportunities').select('name,stage,estimated_value,updated_at').eq('organization_id',org).not('stage','in','(won,lost)').order('updated_at',{ascending:false}).limit(300)
+      if(rows.error)throw rows.error
+      const byStage:any={};for(const row of rows.data||[])byStage[row.stage]=(byStage[row.stage]||0)+1
+      sections.pipeline={count:(rows.data||[]).length,value:(rows.data||[]).reduce((sum:number,row:any)=>sum+Number(row.estimated_value||0),0),byStage,recent:(rows.data||[]).map((row:any)=>({name:row.name,stage:row.stage,value:Number(row.estimated_value)||0}))}
+    })
+  }
+  const scopes:string[]=[]
+  for(const scope of ['business','household','private'])if(await canActorUseScope(admin,event,scope).catch(()=>false))scopes.push(scope)
+  if(scopes.length){
+    await safe(async()=>{
+      const rows=await admin.from('expense_installments').select('amount,paid_amount,status,due_date,expenses(name,financial_scope)').eq('organization_id',org).eq('reference_month',`${period}-01`).neq('status','cancelled').limit(500)
+      if(rows.error)throw rows.error
+      const expenses:any={}
+      for(const row of rows.data||[]){
+        const scope=row.expenses?.financial_scope||'business';if(!scopes.includes(scope))continue
+        const group=expenses[scope]||={total:0,paid:0,items:[]}
+        group.total+=Number(row.amount||0);group.paid+=row.status==='paid'?Number(row.amount||0):Number(row.paid_amount||0)
+        group.items.push({name:row.expenses?.name||'Despesa',amount:Number(row.amount||0),status:row.status,due_date:row.due_date})
+      }
+      for(const group of Object.values(expenses) as any[])group.items.sort((a:any,b:any)=>b.amount-a.amount)
+      if(Object.keys(expenses).length)sections.expenses=expenses
+    })
+    await safe(async()=>{
+      const goals=(await listActiveGoals(admin,org)).filter((goal:any)=>scopes.includes(goal.scope||'business'))
+      if(goals.length)sections.reserves=goals.map((goal:any)=>({name:goal.name,scope:goal.scope||'business',balance:goalBalance(goal),target:Number(goal.target_amount)||0}))
+    })
+  }
+  return snapshotText(sections)
+}
+// Quando nenhum comando serviu, a secretária conversa (como a IA da Ruah) em vez de devolver "não entendi".
+async function crmAnswer(admin:any,event:any,history:any[]){
+  const anthropicKey=Deno.env.get('ANTHROPIC_API_KEY')||'',openaiKey=Deno.env.get('OPENAI_API_KEY')||''
+  const model=anthropicKey?(Deno.env.get('MUGO_ASSISTANT_MODEL')||'claude-opus-5-5'):(Deno.env.get('MUGO_ASSISTANT_MODEL')||Deno.env.get('TASK_COMMAND_MODEL')||Deno.env.get('OPENAI_MODEL')||'')
+  if(!anthropicKey&&!(openaiKey&&model))return null
+  const data=await crmSnapshot(admin,event)
+  return answerWithLlm({anthropicKey,openaiKey,model,system:answerSystem({memberName:event.team_member?.name,todayIso:today()}),data,turns:toTurns(history,event.raw_text)})
 }
 async function recordEvent(admin:any,event:any,type:string,title:string,description:string,metadata:any={},itemIndex:number|null=null,occurredAt:string|null=null){
   const actionPart=Number.isInteger(event.action_index)?`:action:${event.action_index}`:''
@@ -999,6 +1061,13 @@ async function execute(admin: any, event: any, command: any) {
     if (!rows.data?.length) return 'Ninguém está devendo no momento.'
     return `Hoje temos ${rows.data.length} cliente${rows.data.length===1?'':'s'} com valores em aberto.\n\n${rows.data.map((item: any) => `${item.clients?.company_name || 'Cliente'} — ${brl(Number(item.amount) - Number(item.received_amount || 0))} vencido`).join('\n')}\n\nQuer que eu abra as vencidas primeiro?`
   }
+  if (command.intent === 'QUERY_RECEIVABLES_MONTH') {
+    const now = today(), period = receivablePeriod({ monthName: command.month_name, relative: command.period_relative }, now)
+    const [py, pm] = period.split('-').map(Number), nextMonth = pm === 12 ? `${py + 1}-01-01` : `${py}-${String(pm + 1).padStart(2, '0')}-01`
+    const rows = await admin.from('invoice_installments').select('amount,received_amount,projected_brl_amount,actual_brl_amount,status,due_date,reference_month,clients(company_name,trade_name)').eq('organization_id', org).lt('due_date', nextMonth).not('status', 'in', '(cancelled,refunded,failed)').limit(2000)
+    if (rows.error) throw rows.error
+    return receivablesReply(summarizeReceivables(rows.data || [], period, now), brl)
+  }
   if (command.intent === 'QUERY_RECEIVED_TOTAL') {
     const from = command.period === 'today' ? today() : `${today().slice(0, 7)}-01`
     const rows = await admin.from('invoice_installments').select('received_amount').eq('organization_id', org).eq('status', 'paid').gte('paid_at', `${from}T00:00:00-03:00`)
@@ -1399,7 +1468,7 @@ async function processEvent(admin: any, event: any) {
       || ['CONFIRM_FINANCIAL','CANCEL_FINANCIAL','SESSION_SELECTION_MULTI','BULK_COMPLETE_MINE','LIST_MINE','ACK_CONVERSATION','PROSPECT_DONE','PROSPECT_SKIP','PROSPECT_ACCEPTED','PROSPECT_REPLIED'].includes(command.intent)
       || command.intent==='COLLECTION_AMOUNT_EDIT'
       // Cofrinhos, cliente novo e gasto da casa têm parser próprio e sempre confirmam antes de gravar.
-      || (['GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD'].includes(command.intent)&&Number(command.confidence)>=.95)
+      || (['GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','QUERY_RECEIVABLES_MONTH'].includes(command.intent)&&Number(command.confidence)>=.95)
       || (command.intent==='FINANCIAL_EXPENSE_REQUEST'&&command.scope_explicit&&Number(command.amount)>0&&clean(command.description||command.category_name))
       // Tarefa única, com título e data entendidos pelo parser: vai direto (o handler sempre pede confirmação
       // antes de gravar). Pedidos com mais de uma ação ("... e coloca pra Julia ...") continuam com a IA.
@@ -1560,6 +1629,14 @@ async function processEvent(admin: any, event: any) {
       outcome.reply=formatSecretaryExecutionReply({commands:secretaryCommands,outcome,memberName:event.team_member?.name,localDate:today()})
     }else{
       outcome=command.intent === 'UNKNOWN' ? CLARIFY_TEXT : await execute(admin, event, command)
+    }
+    if(isGenericClarify(typeof outcome==='string'?outcome:outcome?.reply)&&event.message_type!=='document'&&event.message_type!=='image'){
+      const answered=await crmAnswer(admin,event,conversationHistory.data||[]).catch((error:any)=>{console.log(JSON.stringify({event:'crm_answer_failed',message:clean(error?.message,200)}));return null})
+      if(answered){
+        outcome=answered;processingPath='crm_answer'
+        event.result={...(event.result||{}),processing_path:processingPath}
+        if(['SECRETARY_CLARIFICATION','SECRETARY_PLAN'].includes(event.session?.active_intent)&&event.session?.state==='awaiting_context')await clearAssistantSession(admin,event)
+      }
     }
     const reply=typeof outcome==='string'?outcome:outcome.reply
     const verifiedEntities=(event.session?.context?.candidate_items||[]).filter((item:any)=>item.task_id).map((item:any)=>({id:item.task_id,kind:'task',label:item.label}))

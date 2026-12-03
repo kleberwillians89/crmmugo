@@ -393,6 +393,11 @@ function parseSingle(rawInput, now) {
   if (/quem (?:esta|ta) atendendo\b/.test(text)) return { intent: 'LIST_WAITING_ATTENDANCE', subject_query: after(raw, /quem (?:está|esta|tá|ta) atendendo\s+(.+)$/iu), confidence: 1 }
   if (/quem esta devendo|quem deve\b/.test(text)) return { ...base, intent: 'QUERY_OVERDUE_RECEIVABLES', confidence: 1 }
   if (/cobrancas?.*(pendentes?|vencid)|tem cobranca/.test(text)) return { intent: 'LIST_PENDING_CHARGES', confidence: 1 }
+  // "quanto a Mugô tem para receber esse mês", "o que falta receber em janeiro", "previsão de recebimento"
+  if (/\b(?:a|pra|para|falta|faltam|tem|temos|ainda)\s+(?:a\s+)?receber\b|previs[aã]o\s+de\s+(?:recebimentos?|receitas?|entradas?)|quanto\s+(?:vai|vamos|deve)\s+entrar/.test(text) && !/^(recebi|recebemos|entrou|caiu)\b/.test(text)) {
+    const month = ['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'].find((name) => new RegExp(`\\b${name}\\b`).test(text)) || null
+    return { ...base, intent: 'QUERY_RECEIVABLES_MONTH', month_name: month, period_relative: /\b(proximo mes|mes que vem)\b/.test(text) ? 'next' : null, confidence: 1 }
+  }
   if (/quanto entrou (hoje|esse mes|este mes|no mes)?/.test(text) && /entrou/.test(text)) return { ...base, intent: 'QUERY_RECEIVED_TOTAL', period: /hoje/.test(text) ? 'today' : 'month', confidence: 1 }
   const monthMentioned = ['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'].find((name) => text.includes(name))
   if (/quais? despesas?/.test(text)) return { ...base, intent: 'QUERY_EXPENSES', month_name: monthMentioned || null, confidence: 1 }
@@ -556,7 +561,7 @@ export function parseInternalCommand(rawText, { now = new Date() } = {}) {
 
 export const taskShortId = (id) => `#${clean(id).replace(/-/g, '').slice(0, 6).toUpperCase()}`
 
-export const HELP_TEXT = `Você pode me pedir para:\n\n• criar tarefas\n• registrar atividades\n• registrar horas\n• anotar decisões\n• registrar despesas (ex.: “gastei 80 no mercado casa”)\n• registrar recebimentos (ex.: “recebi 3200 da Roove”)\n• guardar dinheiro (ex.: “guardei 500 na reserva”)\n• ver as reservas (“quanto temos guardado?”)\n• cadastrar cliente novo (ex.: “cliente novo Padaria Lua 2500”)\n• cobrar clientes\n• consultar seu dia\n• consultar pendências`
+export const HELP_TEXT = `Você pode me pedir para:\n\n• criar tarefas\n• registrar atividades\n• registrar horas\n• anotar decisões\n• registrar despesas (ex.: “gastei 80 no mercado casa”)\n• registrar recebimentos (ex.: “recebi 3200 da Roove”)\n• ver quanto falta receber (“quanto temos pra receber esse mês?”)\n• guardar dinheiro (ex.: “guardei 500 na reserva”)\n• ver as reservas (“quanto temos guardado?”)\n• cadastrar cliente novo (ex.: “cliente novo Padaria Lua 2500”)\n• cobrar clientes\n• consultar seu dia\n• consultar pendências`
 
 // "as duas", "ambas", "todas", "1 e 2", "1, 2 e 3" sobre uma lista numerada já apresentada.
 // Devolve os índices (1-based) escolhidos ou null quando não é uma seleção múltipla.

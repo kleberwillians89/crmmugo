@@ -122,3 +122,62 @@ test('migration: contador só leitura e cofrinhos com origem do movimento', () =
   // A permissão do contador vem antes das permissões individuais: nada libera Casa/Privado para ele.
   assert.ok(sql.indexOf("current_user_role()='accountant'") < sql.indexOf('from public.financial_permissions p where'))
 })
+
+import { receivablePeriod, receivablesReply, summarizeReceivables } from '../supabase/functions/_shared/receivablesCore.js'
+
+test('WhatsApp: quanto a Mugô tem para receber no mês', () => {
+  for (const text of ['quanto a mugo tem para receber esse mes', 'Quanto temos pra receber esse mês?', 'o que falta receber em janeiro', 'previsão de recebimento', 'quanto vai entrar mês que vem']) assert.equal(parse(text).intent, 'QUERY_RECEIVABLES_MONTH', text)
+  assert.equal(parse('o que falta receber em janeiro').month_name, 'janeiro')
+  assert.equal(parse('recebi 3200 da Roove').intent, 'FINANCIAL_RECEIPT_REQUEST')
+  assert.equal(parse('quanto entrou esse mes').intent, 'QUERY_RECEIVED_TOTAL')
+  assert.equal(receivablePeriod({}, '2026-12-03'), '2026-12')
+  assert.equal(receivablePeriod({ monthName: 'janeiro' }, '2026-12-03'), '2027-01')
+  assert.equal(receivablePeriod({ relative: 'next' }, '2026-12-03'), '2027-01')
+  const rows = [
+    { amount: 3200, received_amount: 0, status: 'pending', due_date: '2026-12-10', clients: { company_name: 'Roove' } },
+    { amount: 1000, projected_brl_amount: 1000, received_amount: 1000, status: 'paid', due_date: '2026-12-01', clients: { company_name: 'Origami' } },
+    { amount: 2000, received_amount: 500, status: 'partial', due_date: '2026-12-02', clients: { company_name: 'Ruah' } },
+    { amount: 800, received_amount: 0, status: 'overdue', due_date: '2026-11-20', clients: { company_name: 'Curavino' } },
+    { amount: 999, received_amount: 0, status: 'cancelled', due_date: '2026-12-15', clients: { company_name: 'X' } },
+  ]
+  const summary = summarizeReceivables(rows, '2026-12', '2026-12-03')
+  assert.equal(summary.toReceive, 4700)
+  assert.equal(summary.count, 2)
+  assert.equal(summary.received, 1500)
+  assert.equal(summary.lateThisMonth, 1500)
+  assert.equal(summary.overdueBefore, 800)
+  const reply = receivablesReply(summary, brl)
+  assert.match(reply, /Dezembro\/2026 — a receber: R\$\s4\.700,00/)
+  assert.match(reply, /• Ruah — R\$\s1\.500,00 \(02\/12\)/)
+  assert.match(reply, /Atrasado de meses anteriores: R\$\s800,00/)
+})
+
+import { answerWithLlm, isGenericClarify, snapshotText, toTurns, answerSystem } from '../supabase/functions/_shared/crmAnswerCore.js'
+
+test('secretária conversa no lugar do "não entendi", com os dados do CRM', async () => {
+  assert.ok(isGenericClarify('Você quer consultar seu dia, sua semana ou as tarefas de alguém da equipe?'))
+  assert.ok(isGenericClarify('Não entendi esse comando. Pode me dizer de outro jeito o que você precisa?'))
+  assert.equal(isGenericClarify('Qual data você quer colocar? Use dia, mês e ano para eu confirmar.'), false)
+  assert.equal(isGenericClarify('Registrar R$ 80,00 em mercado (Casa)?'), false)
+
+  const data = snapshotText({
+    receivables: { period: '2026-12', toReceive: 4700, count: 2, received: 1500, lateThisMonth: 1500, overdueBefore: 800, items: [{ client: 'Roove', amount: 3200, due_date: '2026-12-10' }] },
+    reserves: [{ name: 'Reserva Mugô', scope: 'business', balance: 320, target: 21000 }],
+  })
+  assert.match(data, /falta R\$\s4\.700,00 em 2 parcela/)
+  assert.match(data, /• A receber: Roove, R\$\s3\.200,00, vence 10\/12/)
+  assert.match(data, /Reserva Mugô \(Mugô\): R\$\s320,00/)
+
+  const turns = toTurns([{ direction: 'in', text_content: 'quanto a mugo tem para receber esse mes' }, { direction: 'out', text_content: 'Oi!' }], 'quanto a mugo tem para receber esse mes')
+  assert.deepEqual(turns.map((turn) => turn.role), ['user', 'assistant', 'user'].slice(-turns.length))
+  assert.equal(turns.at(-1).role, 'user')
+
+  let sent
+  const fetcher = async (url, init) => { sent = { url, body: JSON.parse(init.body), headers: init.headers }; return { ok: true, json: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Falta receber R$ 4.700,00 — sendo R$ 3.200,00 da Roove.' }] }) } }
+  const reply = await answerWithLlm({ anthropicKey: 'k', system: answerSystem({ memberName: 'Kleber Willians', todayIso: '2026-12-03' }), data, turns: [{ role: 'user', content: 'quanto falta receber?' }], fetcher })
+  assert.equal(sent.url, 'https://api.anthropic.com/v1/messages')
+  assert.equal(sent.body.model, 'claude-opus-5-5')
+  assert.match(sent.body.system[0].text, /Kleber/)
+  assert.equal(reply, 'Falta receber R$ 4.700,00, sendo R$ 3.200,00 da Roove.')
+  assert.equal(await answerWithLlm({ system: 's', data, turns: [{ role: 'user', content: 'x' }], fetcher }), null)
+})
