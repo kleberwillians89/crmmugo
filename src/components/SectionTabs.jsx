@@ -7,7 +7,7 @@ const SELF_TABBED = new Set(['conversations', 'finance'])
 const DAILY_PAGES = {
   today: ['operations-today', 'operations-week'],
   commercial: ['commercial', 'clients', 'contracts'],
-  finance: ['finance-summary', 'finance', 'accounts-payable'],
+  finance: ['finance-summary', 'finance', 'accounts-payable', 'financial-goals'],
   settings: ['team', 'integrations'],
 }
 

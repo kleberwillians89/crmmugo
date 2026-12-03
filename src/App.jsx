@@ -83,7 +83,9 @@ import {
   AccountingExportPage,
   FinancialMasterDataPage,
 } from "./components/FinancialProductionPages";
-import {FinancialClosingPage,FinancialDebtsPage,FinancialGoalsPage,FinancialOverviewPage,FreelanceCashPage} from "./components/FinancialHubPages";
+import {FinancialClosingPage,FinancialDebtsPage,FinancialOverviewPage,FreelanceCashPage} from "./components/FinancialHubPages";
+import { ReservesPage } from "./components/ReservesPage";
+import { ACCOUNTANT_PAGES } from "./config/navigationGroups";
 
 const initialFormState = {
   client_id: "",
@@ -276,6 +278,14 @@ export default function App() {
     setMessage("");
     setErrorMessage("");
   }
+
+  // Contador só enxerga o financeiro da Mugô: qualquer outra página volta para a Visão geral.
+  useEffect(() => {
+    if (profile?.role !== "accountant" || ACCOUNTANT_PAGES.includes(activePage)) return;
+    setActivePage("finance-summary");
+    const path = pathForPage("finance-summary");
+    if (path) window.history.replaceState({ page: "finance-summary" }, "", path);
+  }, [profile?.role, activePage]);
 
   async function handleDocumentImported(imported) {
     setImportedEntity(imported);
@@ -703,7 +713,7 @@ export default function App() {
               )}
               {activePage === "financial-debts" && <FinancialPageLayout active={activePage} onNavigate={handleNavigate}><FinancialDebtsPage/></FinancialPageLayout>}
               {activePage === "freelance-cash" && <FinancialPageLayout active={activePage} onNavigate={handleNavigate}><FreelanceCashPage/></FinancialPageLayout>}
-              {activePage === "financial-goals" && <FinancialPageLayout active={activePage} onNavigate={handleNavigate}><FinancialGoalsPage/></FinancialPageLayout>}
+              {activePage === "financial-goals" && <FinancialPageLayout active={activePage} onNavigate={handleNavigate}><ReservesPage/></FinancialPageLayout>}
               {activePage === "monthly-closing" && <FinancialPageLayout active={activePage} onNavigate={handleNavigate}><FinancialClosingPage/></FinancialPageLayout>}
               {activePage === "recurring-accounts" && (
                 <FinancialPageLayout

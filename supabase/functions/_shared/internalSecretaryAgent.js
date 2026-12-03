@@ -123,7 +123,7 @@ const TOOL_ARGUMENTS = Object.freeze({
   record_hours: ['hours','summary','date'],
   record_decision: ['summary','date'],
   record_observation: ['summary','date'],
-  register_expense: ['amount','description','category_name','date'],
+  register_expense: ['amount','description','category_name','date','area'],
   register_receipt: ['amount','subject_query','date'],
   list_pending_charges: [],
   send_collection: ['subject_query'],
@@ -426,6 +426,7 @@ Regras:
 - create_task exige título e date; time é opcional. Infira date do escopo temporal inequívoco antes de perguntar. Preserve actions completas mesmo quando outra precisa de data; não use frases como “criar tarefa” como título;
 - argumentos e items usam exclusivamente date, time e assignee_name (nome da pessoa, nunca UUID). Nunca use due_date, due_time, assignee_member_id ou assigned_to. record_hours deve preservar summary com o projeto/contexto mencionado;
 - register_expense/register_receipt/send_collection apenas iniciam handlers que mantêm confirmação explícita;
+- register_expense usa area='casa' só quando a pessoa diz que o gasto é da casa/pessoal/vida pessoal; caso contrário area='mugo';
 - referências como “ela” só podem usar candidate_items inequívocos da sessão;
 - para perguntas operacionais ou fatos internos, escolha uma tool de leitura; se nenhuma tool puder consultar o dado, diga que não conseguiu consultar e não invente;
 - pedidos de redação, ideias ou melhoria de texto podem usar reply_mode=answer e actions=[];
@@ -541,7 +542,7 @@ export function secretaryActionToCommand(action) {
     case 'record_hours': { const hours=Number(args.hours);return Number.isFinite(hours)&&hours>0?{ intent: 'RECORD_TIME', hours, summary: clean(args.summary,500)||null, due_date: isoDate(args.date), confidence: 1 }:null }
     case 'record_decision': return { intent: 'RECORD_DECISION', summary: clean(args.summary,500)||null, due_date: isoDate(args.date), confidence: 1 }
     case 'record_observation': return { intent: 'RECORD_OBSERVATION', summary: clean(args.summary,500)||null, due_date: isoDate(args.date), confidence: 1 }
-    case 'register_expense': return isPositiveNumber(args.amount) ? { intent: 'FINANCIAL_EXPENSE_REQUEST', amount: Number(args.amount), description: clean(args.description,500)||null, category_name: clean(args.category_name,120)||null, due_date: isoDate(args.date), confidence: 1 } : null
+    case 'register_expense': return isPositiveNumber(args.amount) ? { intent: 'FINANCIAL_EXPENSE_REQUEST', amount: Number(args.amount), description: clean(args.description,500)||null, category_name: clean(args.category_name,120)||null, financial_scope: clean(args.area,20)==='casa' ? 'household' : 'business', due_date: isoDate(args.date), confidence: 1 } : null
     case 'register_receipt': return isPositiveNumber(args.amount) ? { intent: 'FINANCIAL_RECEIPT_REQUEST', amount: Number(args.amount), subject_query: clean(args.subject_query,240)||null, due_date: isoDate(args.date), confidence: 1 } : null
     case 'list_pending_charges': return { intent: 'LIST_PENDING_CHARGES', confidence: 1 }
     case 'send_collection': return { intent: 'COLLECTION_SEND', subject_query: clean(args.subject_query,240)||null, confidence: 1 }

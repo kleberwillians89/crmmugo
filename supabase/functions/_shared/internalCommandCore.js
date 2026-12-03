@@ -219,6 +219,48 @@ const GENERIC_COLLECTION_WORDS = new Set(['cliente', 'clientes', 'empresa', 'emp
 // Palavras/expressões referenciais ("os dois", "o primeiro"...) são resolvidas contra a sessão no worker,
 // não aqui no parser isolado — aqui só marcamos o texto puro para o worker reconhecer.
 const stripGenericNoun = (value) => value.replace(/\s+(trabalhos?|tarefas?|atividades?|itens?)$/, '')
+
+// Escopo do lançamento: "casa"/"pessoal" é vida pessoal; o resto continua sendo da Mugô (padrão de antes).
+// Aceita marcador no começo ("casa: gastei 80 no mercado") ou no fim ("gastei 80 mercado casa"), para que
+// nomes como "Casa do Pão de Queijo" no meio da frase não virem despesa da casa.
+const HOUSEHOLD_TAG = /(?:^|[\s(,:-])(?:d[ae]\s+)?(?:casa|pessoal|particular|vida\s+pessoal|nossa\s+vida)(?=\s*\)?\s*[.!]?\s*$)/iu
+const BUSINESS_TAG = /(?:^|[\s(,:-])(?:d[ae]\s+|pra\s+|para\s+)?(?:mug[oô]|ag[eê]ncia|empresa)(?=\s*\)?\s*[.!]?\s*$)/iu
+export function financialScopeFromText(rawInput) {
+  const raw = clean(rawInput)
+  const household = HOUSEHOLD_TAG.test(raw), business = BUSINESS_TAG.test(raw)
+  const scope = household && !business ? 'household' : 'business'
+  const stripped = clean(raw.replace(household && !business ? HOUSEHOLD_TAG : business ? BUSINESS_TAG : /$^/, ' ').replace(/\(\s*\)|(?<=\s)\)|\((?=\s*$)/g, ' ').replace(/\s{2,}/g, ' ').replace(/[\s,:-]+$/, ''))
+  return { financial_scope: scope, explicit: household || business, text: stripped }
+}
+const EXPENSE_LEAD = /^(?:gastei|paguei|despesa\s+de)\s*/iu
+function expenseDescription(raw) {
+  const viaPreposition = after(raw, /(?:em|com)\s+(.+)$/iu)
+  if (viaPreposition) return viaPreposition
+  // "gastei 80 no mercado" / "paguei 120 da luz" / "gastei 45 uber"
+  const rest = clean(stripAmount(raw).replace(EXPENSE_LEAD, '').replace(/^(?:reais?\s+)?(?:n[oa]s?|d[oa]s?|de|pr[oa]|para)\s+/iu, '').replace(/^reais?\s*/iu, ''))
+  return rest && !/^\d/.test(rest) ? rest : null
+}
+const GOAL_LEAD = /^(?:eu\s+|n[oó]s\s+)?(?:guardei|guardamos|guardar|guarda|poupei|poupamos|separei|separamos|aportei|aportamos|investi|investimos)\b/iu
+const GOAL_STOPWORDS = /^(?:o|a|os|as|um|uma|no|na|nos|nas|em|pra|pro|para|o\s+cofrinho|cofrinho|cofre)\s+/iu
+function goalQuery(raw) {
+  const target = after(stripAmount(raw).replace(GOAL_LEAD, ''), /(?:^|\s)(?:n[oa]s?|em|pr[oa]|para|no\s+cofrinho|na\s+reserva)\s+(.+)$/iu)
+  let value = clean(target)
+  for (let index = 0; index < 3; index += 1) value = clean(value.replace(GOAL_STOPWORDS, ''))
+  value = clean(value.replace(/^reais?\s*/iu, ''))
+  return value || null
+}
+const NEW_LEAD_PATTERN = /^(?:temos\s+|tenho\s+|chegou\s+)?(?:um\s+|uma\s+)?(?:cliente\s+novo|novo\s+cliente|lead\s+novo|novo\s+lead|nova\s+oportunidade|oportunidade\s+nova|novo\s+neg[oó]cio)\s*[:,-]?\s*(.*)$/iu
+function leadParts(raw) {
+  const rest = clean(raw.match(NEW_LEAD_PATTERN)?.[1])
+  const amount = /\d/.test(rest) ? moneyAmount(foldText(rest.replace(/\(?\d{2}\)?\s*9?\d{4}-?\d{4}/g, ''))) : null
+  const phone = rest.match(/(?:\+?55\s*)?\(?\d{2}\)?\s*9?\d{4}[-\s]?\d{4}/)?.[0] || null
+  let name = rest.replace(phone || /$^/, ' ')
+  name = name.replace(/\s+(?:de|por|valor(?:\s+de)?|no\s+valor\s+de|mensal(?:idade)?\s+de|fee\s+de)?\s*(?:r\$\s*)?\d[\d.,]*\s*(?:reais?|\/m[eê]s|por\s+m[eê]s|mensais?|k|mil)?.*$/iu, '')
+  const interest = after(name, /\s+(?:quer|precisa\s+de|interessad[oa]\s+em|para|pra)\s+(.+)$/iu)
+  name = clean(name.replace(/\s+(?:quer|precisa\s+de|interessad[oa]\s+em|para|pra)\s+.+$/iu, '').replace(/[\s,:-]+$/, ''))
+  return { subject_query: name || null, amount: amount && amount > 0 ? amount : null, phone, service_interest: interest }
+}
+
 export const REFERENTIAL_ALL_WORDS = new Set(['os dois', 'as duas', 'ambos', 'ambas', 'todos', 'todas', 'eles', 'elas'])
 export const REFERENTIAL_ORDINAL_MAP = { 'o primeiro': 0, 'a primeira': 0, primeiro: 0, primeira: 0, 'o segundo': 1, 'a segunda': 1, segundo: 1, segunda: 1 }
 export const foldReferential = (value) => stripGenericNoun(foldText(value))
@@ -238,7 +280,16 @@ function parseSingle(rawInput, now) {
   if (/^(recebi|entrou|recebemos|caiu)\b/.test(text) && /\bfreela(?:nce)?\b/.test(text)) { const amount=moneyAmount(text),project=after(raw, /(?:freela(?:nce)?\s+(?:da|do|de)|freela(?:nce)?\s+)(.+)$/iu);return{...base,intent:'FREELANCE_INCOME_REQUEST',amount,project_source:project||'Freela',confidence:amount?.toString()?0.98:0.55} }
   if (/^(recebi|entrou|recebemos|caiu)\b/.test(text)) { const {amount,subject_query}=receiptParts(raw,text);return{...base,intent:'FINANCIAL_RECEIPT_REQUEST',amount,subject_query,confidence:amount?.toString()&&subject_query?0.96:0.6} }
   if(PAID_BY_PATTERN.test(raw)){const {amount,subject_query}=receiptParts(raw,text);return{...base,intent:'FINANCIAL_RECEIPT_REQUEST',amount,subject_query,confidence:amount?.toString()&&subject_query?0.96:0.6}}
-  if (/^(gastei|paguei|despesa de)\b/.test(text)) { const amount=moneyAmount(text),category=after(raw, /(?:em|com)\s+(.+)$/iu);return { ...base,intent:'FINANCIAL_EXPENSE_REQUEST',amount,category_name:category,description:category,confidence:amount?.toString()?0.98:0.55 } }
+  // "casa: gastei 80 no mercado" — marcador de escopo antes do verbo.
+  const leadingScope = raw.match(/^(casa|pessoal|mug[oô]|ag[eê]ncia)\s*[:,-]\s*(.+)$/iu)
+  if (leadingScope && /^(gastei|paguei|despesa de|guard|poup|separ|aport)/.test(foldText(leadingScope[2]))) {
+    const inner = parseSingle(leadingScope[2], now)
+    return { ...inner, raw_text: raw, financial_scope: /^(casa|pessoal)$/i.test(foldText(leadingScope[1])) ? 'household' : 'business', scope_explicit: true }
+  }
+  if (/^(gastei|paguei|despesa de)\b/.test(text)) { const scoped=financialScopeFromText(raw),amount=moneyAmount(foldText(scoped.text)),category=expenseDescription(scoped.text);return { ...base,intent:'FINANCIAL_EXPENSE_REQUEST',amount,category_name:category,description:category,financial_scope:scoped.financial_scope,scope_explicit:scoped.explicit,confidence:amount?.toString()?0.98:0.55 } }
+  if (GOAL_LEAD.test(raw) && moneyAmount(text) && !/\btarefa\b/.test(text)) { const scoped=financialScopeFromText(raw),amount=moneyAmount(foldText(scoped.text));return { ...base,intent:'GOAL_CONTRIBUTION_REQUEST',amount,goal_query:goalQuery(scoped.text),financial_scope:scoped.financial_scope,scope_explicit:scoped.explicit,confidence:.97 } }
+  if (/^(?:quanto\s+(?:temos|tenho|tem|a\s+gente\s+tem)\s+(?:guardado|na\s+reserva|nas\s+reservas|investido|poupado)|como\s+(?:esta|estao|ta|tao)\s+(?:a|as|nossa|nossas)\s+reservas?|(?:nossas?\s+)?reservas?|cofrinhos?|saldo\s+d[aos]\s+(?:reservas?|cofrinhos?))[\s?!.]*$/.test(text)) return { ...base, intent:'QUERY_RESERVES', confidence:1 }
+  if (NEW_LEAD_PATTERN.test(raw)) { const parts=leadParts(raw);return { ...base,intent:'NEW_LEAD',...parts,confidence:parts.subject_query?.97:.6 } }
   // Variações naturais sem "gastei/paguei/despesa de": "registra/coloca/lança N (reais) de X (como
   // despesa)". Só conta como despesa junto de "despesa" ou "reais" — evita colidir com outros usos de
   // "registra"/"coloca" no parser (ex.: RECORD_OBSERVATION usa "anota", nunca estes verbos).
@@ -505,7 +556,7 @@ export function parseInternalCommand(rawText, { now = new Date() } = {}) {
 
 export const taskShortId = (id) => `#${clean(id).replace(/-/g, '').slice(0, 6).toUpperCase()}`
 
-export const HELP_TEXT = `Você pode me pedir para:\n\n• criar tarefas\n• registrar atividades\n• registrar horas\n• anotar decisões\n• registrar despesas\n• registrar recebimentos\n• cobrar clientes\n• consultar seu dia\n• consultar pendências`
+export const HELP_TEXT = `Você pode me pedir para:\n\n• criar tarefas\n• registrar atividades\n• registrar horas\n• anotar decisões\n• registrar despesas (ex.: “gastei 80 no mercado casa”)\n• registrar recebimentos (ex.: “recebi 3200 da Roove”)\n• guardar dinheiro (ex.: “guardei 500 na reserva”)\n• ver as reservas (“quanto temos guardado?”)\n• cadastrar cliente novo (ex.: “cliente novo Padaria Lua 2500”)\n• cobrar clientes\n• consultar seu dia\n• consultar pendências`
 
 // "as duas", "ambas", "todas", "1 e 2", "1, 2 e 3" sobre uma lista numerada já apresentada.
 // Devolve os índices (1-based) escolhidos ou null quando não é uma seleção múltipla.

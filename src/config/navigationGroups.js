@@ -10,7 +10,10 @@ import {
 // internas da área. Rotas técnicas continuam existindo (appRoutes.js), mas só
 // aparecem em Configurações → Avançado, para administradores.
 const OPERATORS = ["admin", "manager", "operations", "commercial"];
-const FINANCE = ["admin", "manager", "finance"];
+const FINANCE = ["admin", "manager", "finance", "accountant"];
+const FINANCE_TEAM = ["admin", "manager", "finance"];
+// Contador: só leitura do financeiro da Mugô (sem Casa/Privado, sem WhatsApp).
+export const ACCOUNTANT_PAGES = ["finance-summary", "finance", "accounts-payable", "monthly-closing", "accounting-export", "finance-month"];
 const MANAGERS = ["admin", "manager"];
 
 export const NAVIGATION_GROUPS = [
@@ -63,8 +66,10 @@ export const NAVIGATION_GROUPS = [
       { id: "finance-month", label: "Calendário" },
       { id: "finance", label: "Receitas" },
       { id: "accounts-payable", label: "Despesas" },
-      { id: "collections", label: "Cobranças", supabaseOnly: true },
+      { id: "financial-goals", label: "Reservas", roles: FINANCE_TEAM },
+      { id: "collections", label: "Cobranças", supabaseOnly: true, roles: FINANCE_TEAM },
       { id: "monthly-closing", label: "Fechamento" },
+      { id: "accounting-export", label: "Exportar p/ contador" },
     ],
   },
   {
@@ -88,7 +93,7 @@ const EXTRA_AREA_PAGES = {
   today: ["pulse-alerts", "intelligence-attention"],
   commercial: ["nova", "performance", "services", "documents", "commercial-trash", "commercial-integrity", "client-duplicates"],
   finance: [
-    "financial-debts", "freelance-cash", "financial-goals", "accounting-export",
+    "financial-debts", "freelance-cash",
     "recurring-accounts", "cash-flow", "financial-reconciliation", "financial-reports",
     "client-contract-review", "finance-today", "finance-week", "financial-import",
     "financial-sanitation", "expense-categories", "cost-centers", "financial-accounts",
@@ -116,6 +121,10 @@ export function canSee(item, { role, isLegacy = false, loading = false } = {}) {
 }
 
 export function visibleGroups(context) {
+  if (context?.role === "accountant" && !context?.loading) {
+    return NAVIGATION_GROUPS.filter((group) => group.id === "finance")
+      .map((group) => ({ ...group, links: group.links.filter((link) => ACCOUNTANT_PAGES.includes(link.id) && canSee(link, context)) }));
+  }
   return NAVIGATION_GROUPS.filter((group) => canSee(group, context))
     .map((group) => ({ ...group, links: group.links.filter((link) => canSee(link, context)) }))
     .filter((group) => group.links.length > 0);
