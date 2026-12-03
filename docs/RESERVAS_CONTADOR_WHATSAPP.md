@@ -68,3 +68,11 @@ admin/gestor. Ela só lê: para registrar algo, explica qual comando mandar (que
 
 - Usa a mesma IA que a secretária já usa no CRM da Mugô (OpenAI: `OPENAI_API_KEY` + `TASK_COMMAND_MODEL`). Não precisa de secret novo.
 - No `task_command_events`, essas respostas aparecem com `processing_path = crm_answer`.
+
+### Lançar com frase solta
+Quando a frase não segue o modelo ("a internet de casa veio 129,90 ontem", "a Roove pagou a mensalidade, 3200",
+"coloquei 300 no cofrinho da viagem"), a IA identifica o lançamento e manda para o mesmo comando, que pergunta
+"sim" antes de gravar (`processing_path = crm_answer_action`). Gasto com data ("ontem", "dia 2") entra nessa data.
+
+Recebimento: se o valor não bate com uma parcela, mas o cliente tem só uma parcela em aberto, registra como
+parcial (somando ao que já tinha entrado). Com várias parcelas, a secretária lista os valores para escolher.

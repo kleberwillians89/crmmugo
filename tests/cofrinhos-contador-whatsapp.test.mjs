@@ -152,7 +152,7 @@ test('WhatsApp: quanto a Mugô tem para receber no mês', () => {
   assert.match(reply, /Atrasado de meses anteriores: R\$\s800,00/)
 })
 
-import { answerWithLlm, isGenericClarify, snapshotText, toTurns, answerSystem } from '../supabase/functions/_shared/crmAnswerCore.js'
+import { answerWithLlm, isGenericClarify, snapshotText, toTurns, answerSystem, sanitizeAction } from '../supabase/functions/_shared/crmAnswerCore.js'
 
 test('secretária conversa no lugar do "não entendi", com os dados do CRM', async () => {
   assert.ok(isGenericClarify('Você quer consultar seu dia, sua semana ou as tarefas de alguém da equipe?'))
@@ -173,12 +173,28 @@ test('secretária conversa no lugar do "não entendi", com os dados do CRM', asy
   assert.equal(turns.at(-1).role, 'user')
 
   let sent
-  const fetcher = async (url, init) => { sent = { url, body: JSON.parse(init.body) }; return { ok: true, json: async () => ({ output: [{ type: 'message', content: [{ type: 'output_text', text: 'Falta receber R$ 4.700,00 — sendo R$ 3.200,00 da Roove.' }] }] }) } }
-  const reply = await answerWithLlm({ openaiKey: 'k', model: 'modelo-da-secretaria', system: answerSystem({ memberName: 'Kleber Willians', todayIso: '2026-12-03' }), data, turns: [{ role: 'user', content: 'quanto falta receber?' }], fetcher })
+  const reply = (payload) => async (url, init) => { sent = { url, body: JSON.parse(init.body) }; return { ok: true, json: async () => ({ output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(payload) }] }] }) } }
+  const noAction = { type: 'none', amount: null, description: null, client: null, goal: null, scope: null, date: null }
+  const answer = await answerWithLlm({ openaiKey: 'k', model: 'modelo-da-secretaria', system: answerSystem({ memberName: 'Kleber Willians', todayIso: '2026-12-03' }), data, turns: [{ role: 'user', content: 'quanto falta receber?' }], todayIso: '2026-12-03', fetcher: reply({ reply: 'Falta receber R$ 4.700,00 — sendo R$ 3.200,00 da Roove.', action: noAction }) })
   assert.equal(sent.url, 'https://api.openai.com/v1/responses')
   assert.equal(sent.body.model, 'modelo-da-secretaria')
+  assert.equal(sent.body.text.format.type, 'json_schema')
   assert.match(sent.body.input[0].content, /Kleber/)
   assert.match(sent.body.input[0].content, /<dados_do_crm>/)
-  assert.equal(reply, 'Falta receber R$ 4.700,00, sendo R$ 3.200,00 da Roove.')
-  assert.equal(await answerWithLlm({ system: 's', data, turns: [{ role: 'user', content: 'x' }], fetcher }), null)
+  assert.deepEqual(answer, { reply: 'Falta receber R$ 4.700,00, sendo R$ 3.200,00 da Roove.', action: null })
+
+  // Frase solta de gasto vira lançamento (que o worker manda para o comando com confirmação).
+  const spent = await answerWithLlm({ openaiKey: 'k', model: 'm', system: 's', data, turns: [{ role: 'user', content: 'a internet de casa veio 129,90 ontem' }], todayIso: '2026-12-03', fetcher: reply({ reply: '', action: { type: 'expense', amount: 129.9, description: 'Internet', client: null, goal: null, scope: 'casa', date: '2026-12-02' } }) })
+  assert.deepEqual(spent.action, { type: 'expense', amount: 129.9, description: 'Internet', client: null, goal: null, scope: 'casa', date: '2026-12-02' })
+  assert.equal(await answerWithLlm({ system: 's', data, turns: [{ role: 'user', content: 'x' }], fetcher: reply({}) }), null)
+})
+
+test('ação proposta pela IA só passa com valor e dados mínimos', () => {
+  assert.equal(sanitizeAction({ type: 'none', amount: 10 }), null)
+  assert.equal(sanitizeAction({ type: 'expense', amount: 0, description: 'X' }), null)
+  assert.equal(sanitizeAction({ type: 'expense', amount: 50, description: '' }), null)
+  assert.equal(sanitizeAction({ type: 'receipt', amount: 3200, client: '' }), null)
+  assert.equal(sanitizeAction({ type: 'receipt', amount: '3200', client: 'Roove' }).amount, 3200)
+  assert.equal(sanitizeAction({ type: 'expense', amount: 80, description: 'Mercado', date: '2026-12-09' }, '2026-12-03').date, null)
+  assert.equal(sanitizeAction({ type: 'reserve', amount: 500, scope: 'banco' }).scope, null)
 })
