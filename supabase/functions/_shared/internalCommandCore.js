@@ -232,13 +232,17 @@ export function financialScopeFromText(rawInput) {
   const stripped = clean(raw.replace(household && !business ? HOUSEHOLD_TAG : business ? BUSINESS_TAG : /$^/, ' ').replace(/\(\s*\)|(?<=\s)\)|\((?=\s*$)/g, ' ').replace(/\s{2,}/g, ' ').replace(/[\s,:-]+$/, ''))
   return { financial_scope: scope, explicit: household || business, text: stripped }
 }
-const EXPENSE_LEAD = /^(?:gastei|paguei|despesa\s+de)\s*/iu
+const EXPENSE_LEAD = /^(?:(?:hoje|ontem|anteontem)\s*,?\s+)?(?:a\s+gente\s+|n[oó]s\s+|eu\s+)?(?:gastei|gastamos|paguei|pagamos|comprei|compramos|despesa\s+de)\s*/iu
+// Gasto típico de casa: sem "casa"/"mugô" na frase, estes vão como Casa (a confirmação mostra "(Casa)" e dá para dizer "não").
+const HOUSEHOLD_HINT = /\b(mercado|supermercado|feira|hortifruti|sacol[aã]o|padaria|a[cç]ougue|farm[aá]cia|rem[eé]dios?|condom[ií]nio|diarista|faxina|pet\s*shop|ra[cç][aã]o|veterin[aá]ri[oa]|escola|creche)\b/iu
 function expenseDescription(raw) {
-  const viaPreposition = after(raw, /(?:em|com)\s+(.+)$/iu)
-  if (viaPreposition) return viaPreposition
+  const article = (value) => clean(String(value ?? '').replace(/^(?:o|a|os|as|um|uma)\s+/iu, '')) || null
+  // Palavra inteira: sem isso o "em" de "ontem" virava a preposição.
+  const viaPreposition = after(raw, /(?:^|\s)(?:em|com)\s+(.+)$/iu)
+  if (viaPreposition) return article(viaPreposition)
   // "gastei 80 no mercado" / "paguei 120 da luz" / "gastei 45 uber"
   const rest = clean(stripAmount(raw).replace(EXPENSE_LEAD, '').replace(/^(?:reais?\s+)?(?:n[oa]s?|d[oa]s?|de|pr[oa]|para)\s+/iu, '').replace(/^reais?\s*/iu, ''))
-  return rest && !/^\d/.test(rest) ? rest : null
+  return rest && !/^\d/.test(rest) ? article(rest) : null
 }
 const GOAL_LEAD = /^(?:eu\s+|n[oó]s\s+)?(?:guardei|guardamos|guardar|guarda|poupei|poupamos|separei|separamos|aportei|aportamos|investi|investimos)\b/iu
 const GOAL_STOPWORDS = /^(?:o|a|os|as|um|uma|no|na|nos|nas|em|pra|pro|para|o\s+cofrinho|cofrinho|cofre)\s+/iu
@@ -285,6 +289,11 @@ function parseSingle(rawInput, now) {
   if (leadingScope && /^(gastei|paguei|despesa de|guard|poup|separ|aport)/.test(foldText(leadingScope[2]))) {
     const inner = parseSingle(leadingScope[2], now)
     return { ...inner, raw_text: raw, financial_scope: /^(casa|pessoal)$/i.test(foldText(leadingScope[1])) ? 'household' : 'business', scope_explicit: true }
+  }
+  if (/^(?:(?:hoje|ontem|anteontem)\s*,?\s+)?(?:a gente\s+|nos\s+|eu\s+)?(?:gastei|gastamos|paguei|pagamos|comprei|compramos|despesa de)\b/.test(text) && moneyAmount(text) !== null) {
+    const scoped=financialScopeFromText(raw),amount=moneyAmount(foldText(scoped.text)),category=expenseDescription(scoped.text)
+    const inferred=!scoped.explicit&&HOUSEHOLD_HINT.test(raw)
+    return { ...base,intent:'FINANCIAL_EXPENSE_REQUEST',amount,category_name:category,description:category,financial_scope:inferred?'household':scoped.financial_scope,scope_explicit:scoped.explicit,scope_inferred:inferred,confidence:amount?.toString()?0.98:0.55 }
   }
   if (/^(gastei|paguei|despesa de)\b/.test(text)) { const scoped=financialScopeFromText(raw),amount=moneyAmount(foldText(scoped.text)),category=expenseDescription(scoped.text);return { ...base,intent:'FINANCIAL_EXPENSE_REQUEST',amount,category_name:category,description:category,financial_scope:scoped.financial_scope,scope_explicit:scoped.explicit,confidence:amount?.toString()?0.98:0.55 } }
   if (GOAL_LEAD.test(raw) && moneyAmount(text) && !/\btarefa\b/.test(text)) { const scoped=financialScopeFromText(raw),amount=moneyAmount(foldText(scoped.text));return { ...base,intent:'GOAL_CONTRIBUTION_REQUEST',amount,goal_query:goalQuery(scoped.text),financial_scope:scoped.financial_scope,scope_explicit:scoped.explicit,confidence:.97 } }
