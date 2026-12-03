@@ -28,7 +28,8 @@ Jeito de escrever (obrigatório):
 - Nunca use travessão (— ou –). Nada de títulos ou hashtags. Emoji só se ajudar, no máximo 1.
 
 Regras:
-- Responda usando só os dados do bloco <dados_do_crm>. Nunca invente valor, cliente, prazo, tarefa ou status.
+- Responda usando só os dados do bloco <dados_do_crm>. Leia o bloco inteiro antes de responder: ele traz A RECEBER, CONTAS A PAGAR, RESERVAS, FUNIL e TAREFAS quando a pessoa pode ver. Nunca invente valor, cliente, prazo, tarefa ou status.
+- Despesas, contas e gastos estão em CONTAS A PAGAR. Recebimentos e faturamento estão em A RECEBER. Quando perguntarem do total, some os escopos que aparecem e diga de onde vem cada parte.
 - Se o dado pedido não está no bloco, diga com clareza que não tem essa informação aqui e diga onde ver no CRM (ex.: Financeiro → Receitas).
 - Faça contas simples com os números do bloco quando ajudar (somar, comparar, quanto falta), mostrando o resultado.
 - Lançamentos: quando a pessoa contar um gasto, um recebimento de cliente, um freela recebido ou dinheiro guardado, preencha action (o sistema pergunta "sim" antes de gravar). Nesse caso reply fica vazio.
@@ -49,31 +50,35 @@ const ddmm = (iso) => iso ? `${String(iso).slice(8, 10)}/${String(iso).slice(5, 
 // sections: blocos já resumidos pelo worker (cada um opcional, conforme a permissão de quem pergunta).
 export function snapshotText(sections = {}) {
   const out = []
-  const { tasks, receivables, nextReceivables, receivedMonth, expenses, reserves, pipeline } = sections
-  if (tasks) {
-    out.push(`Tarefas de quem pergunta: ${tasks.today.length} para hoje, ${tasks.overdue.length} atrasada(s).`)
-    for (const item of [...tasks.overdue, ...tasks.today].slice(0, 10)) out.push(`• ${item.label}${item.client_name ? ` (${item.client_name})` : ''}, prazo ${ddmm(item.due_date)}${item.due_time ? ` ${String(item.due_time).slice(0, 5)}` : ''}`)
-  }
+  const { tasks, receivables, nextReceivables, receivedMonth, payables, payablesScopes, reserves, pipeline } = sections
   if (receivables) {
-    out.push(`Receber no mês ${receivables.period}: falta ${brl(receivables.toReceive)} em ${receivables.count} parcela(s); já recebido no mês ${brl(receivables.received)}; total previsto ${brl(receivables.toReceive + receivables.received)}; já vencido neste mês ${brl(receivables.lateThisMonth)}; atrasado de meses anteriores ${brl(receivables.overdueBefore)}.`)
+    out.push(`A RECEBER DA MUGÔ no mês ${receivables.period}: falta ${brl(receivables.toReceive)} em ${receivables.count} parcela(s); já recebido no mês ${brl(receivables.received)}; total previsto ${brl(receivables.toReceive + receivables.received)}; já vencido neste mês ${brl(receivables.lateThisMonth)}; atrasado de meses anteriores ${brl(receivables.overdueBefore)}.`)
     for (const item of receivables.items.slice(0, 12)) out.push(`• A receber: ${item.client}, ${brl(item.amount)}, vence ${ddmm(item.due_date)}`)
   }
   if (nextReceivables) out.push(`Mês seguinte (${nextReceivables.period}): previsto a receber ${brl(nextReceivables.toReceive)} em ${nextReceivables.count} parcela(s).`)
   if (receivedMonth != null) out.push(`Recebido de fato este mês (parcelas pagas): ${brl(receivedMonth)}.`)
-  if (expenses) {
-    for (const [scope, data] of Object.entries(expenses)) {
-      out.push(`Despesas ${scope === 'household' ? 'da casa' : scope === 'private' ? 'privadas' : 'da Mugô'} no mês: ${brl(data.total)} (pago ${brl(data.paid)}, a pagar ${brl(data.total - data.paid)}).`)
-      for (const item of data.items.slice(0, 8)) out.push(`• ${item.name}: ${brl(item.amount)}${item.status === 'paid' ? ' (pago)' : `, vence ${ddmm(item.due_date)}`}`)
+  if (payables) {
+    const label = { business: 'da Mugô', household: 'da casa', private: 'privadas' }
+    for (const scope of payablesScopes || Object.keys(payables)) {
+      const data = payables[scope]
+      if (!data) { out.push(`CONTAS A PAGAR ${label[scope].toUpperCase()} no mês: nenhuma conta lançada.`); continue }
+      out.push(`CONTAS A PAGAR ${label[scope].toUpperCase()} no mês: total ${brl(data.total)}, pago ${brl(data.paid)}, falta pagar ${brl(data.open)}, já vencido neste mês ${brl(data.lateThisMonth)}, atrasado de meses anteriores ${brl(data.overdueBefore)}.`)
+      for (const item of data.items.slice(0, 10)) out.push(`• A pagar (${label[scope]}): ${item.name}, ${brl(item.amount)}, vence ${ddmm(item.due_date)}`)
     }
   }
   if (reserves) {
-    out.push(`Reservas: total ${brl(reserves.reduce((sum, goal) => sum + goal.balance, 0))}.`)
+    out.push(`RESERVAS: total ${brl(reserves.reduce((sum, goal) => sum + goal.balance, 0))}.`)
     for (const goal of reserves) out.push(`• ${goal.name} (${goal.scope === 'household' ? 'Casa' : goal.scope === 'private' ? 'Privado' : 'Mugô'}): ${brl(goal.balance)} de ${brl(goal.target)}`)
   }
+  if (tasks) {
+    out.push(`TAREFAS de quem pergunta: ${tasks.today.length} para hoje, ${tasks.overdue.length} atrasada(s).`)
+    for (const item of [...tasks.overdue, ...tasks.today].slice(0, 10)) out.push(`• ${item.label}${item.client_name ? ` (${item.client_name})` : ''}, prazo ${ddmm(item.due_date)}${item.due_time ? ` ${String(item.due_time).slice(0, 5)}` : ''}`)
+  }
   if (pipeline) {
-    out.push(`Funil comercial aberto: ${pipeline.count} negociação(ões), potencial ${brl(pipeline.value)}. Por etapa: ${Object.entries(pipeline.byStage).map(([stage, n]) => `${stage} ${n}`).join(', ') || 'nenhuma'}.`)
+    out.push(`FUNIL COMERCIAL aberto: ${pipeline.count} negociação(ões), potencial ${brl(pipeline.value)}. Por etapa: ${Object.entries(pipeline.byStage).map(([stage, n]) => `${stage} ${n}`).join(', ') || 'nenhuma'}.`)
     for (const item of pipeline.recent.slice(0, 6)) out.push(`• ${item.name} (${item.stage})${item.value ? `, ${brl(item.value)}` : ''}`)
   }
+  if (sections.failed?.length) out.push(`NÃO CONSEGUI LER AGORA: ${sections.failed.join(', ')}. Se perguntarem disso, diga que não conseguiu consultar agora e peça para tentar de novo em instantes.`)
   if (!out.length) out.push('Sem dados disponíveis para este perfil.')
   return `<dados_do_crm>\n${out.join('\n')}\n</dados_do_crm>`
 }

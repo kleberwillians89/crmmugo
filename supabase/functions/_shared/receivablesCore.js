@@ -57,3 +57,47 @@ export function receivablesReply(summary, brl) {
   }
   return lines.join('\n')
 }
+
+// "Quanto temos que pagar de contas?" — despesas do mês pelo vencimento, separadas por escopo (regra pura).
+const SCOPE_NAME = { business: 'Mugô', household: 'Casa', private: 'Privado' }
+export function summarizePayables(rows = [], period, todayIso, scopes = ['business']) {
+  const result = {}
+  for (const row of rows) {
+    if (row.status === 'cancelled' || row.expenses?.deleted_at) continue
+    const scope = row.expenses?.financial_scope || 'business'
+    if (!scopes.includes(scope)) continue
+    const month = String(row.due_date || row.reference_month || '').slice(0, 7)
+    const amount = cents(row.amount), paid = row.status === 'paid' ? amount : Math.min(cents(row.paid_amount), amount), open = Math.max(amount - paid, 0)
+    const group = result[scope] ||= { total: 0, paid: 0, open: 0, lateThisMonth: 0, overdueBefore: 0, items: [] }
+    if (month === period) {
+      group.total += amount; group.paid += paid; group.open += open
+      if (open > 0) {
+        if (row.due_date && row.due_date < todayIso) group.lateThisMonth += open
+        group.items.push({ name: clean(row.expenses?.name) || 'Despesa', amount: open / 100, due_date: row.due_date || null })
+      }
+    } else if (month < period && open > 0 && period === todayIso.slice(0, 7)) group.overdueBefore += open
+  }
+  return Object.fromEntries(Object.entries(result).map(([scope, group]) => [scope, {
+    total: group.total / 100, paid: group.paid / 100, open: group.open / 100, lateThisMonth: group.lateThisMonth / 100, overdueBefore: group.overdueBefore / 100,
+    items: group.items.sort((a, b) => String(a.due_date).localeCompare(String(b.due_date))),
+  }]))
+}
+
+export function payablesReply(summary, period, brl) {
+  const [year, month] = period.split('-').map(Number)
+  const label = `${MONTHS[month - 1].replace(/^./, (c) => c.toUpperCase())}/${year}`
+  const ddmm = (iso) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : 'sem vencimento'
+  const scopes = Object.keys(summary)
+  if (!scopes.length) return `Não há contas lançadas para ${label}. Dá para lançar com “gastei 80 no mercado casa” ou em Financeiro → Despesas.`
+  const totalOpen = scopes.reduce((sum, scope) => sum + summary[scope].open, 0)
+  const lines = [`*${label} — falta pagar: ${brl(totalOpen)}*`]
+  for (const scope of scopes) {
+    const group = summary[scope]
+    lines.push('', `${SCOPE_NAME[scope] || scope}: ${brl(group.total)} no mês · pago ${brl(group.paid)} · falta ${brl(group.open)}`)
+    if (group.lateThisMonth > 0) lines.push(`Já vencido neste mês: ${brl(group.lateThisMonth)}`)
+    if (group.overdueBefore > 0) lines.push(`Atrasado de meses anteriores: ${brl(group.overdueBefore)}`)
+    lines.push(...group.items.slice(0, 6).map((item) => `• ${item.name} — ${brl(item.amount)} (${ddmm(item.due_date)})`))
+    if (group.items.length > 6) lines.push(`… e mais ${group.items.length - 6}`)
+  }
+  return lines.join('\n')
+}
