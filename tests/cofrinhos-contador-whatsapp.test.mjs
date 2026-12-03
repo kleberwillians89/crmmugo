@@ -1,0 +1,124 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { defaultReserveGoal, estimatedMonthlyYield, monthlyToReachGoal, monthsCovered, reservesOverview, suggestedReserve, summarizeGoal } from '../src/lib/reserves.js'
+import { parseInternalCommand, financialScopeFromText } from '../supabase/functions/_shared/internalCommandCore.js'
+import { pickGoal, reserveSuggestion, reservesReply } from '../supabase/functions/_shared/reservesCore.js'
+import { ACCOUNTANT_PAGES, visibleGroups } from '../src/config/navigationGroups.js'
+import { secretaryActionToCommand } from '../supabase/functions/_shared/internalSecretaryAgent.js'
+
+const now = new Date('2026-12-03T15:00:00-03:00')
+const parse = (text) => parseInternalCommand(text, { now })
+const brl = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value)
+const goal = (over = {}) => ({ id: 'g1', name: 'Reserva Mugô', scope: 'business', kind: 'emergency', status: 'active', target_amount: 21000, is_default_reserve: true, cdi_percentage: 100, financial_goal_movements: [], ...over })
+
+test('guardar primeiro: 10% em centavos e sem valor negativo', () => {
+  assert.equal(suggestedReserve(3200), 320)
+  assert.equal(suggestedReserve(1234.56, 10), 123.46)
+  assert.equal(suggestedReserve(1000, 0), 0)
+  assert.equal(suggestedReserve(-50), 0)
+  assert.equal(reserveSuggestion(3200, 10), 320)
+  assert.equal(reserveSuggestion(999.99, 15), 150)
+})
+
+test('cofrinho: saldo vem só dos movimentos, com rendimento e retirada', () => {
+  const summary = summarizeGoal(goal({ financial_goal_movements: [
+    { id: 1, amount: 1000, source_type: 'manual', occurred_on: '2026-12-01' },
+    { id: 2, amount: 11.2, source_type: 'yield', occurred_on: '2026-12-02' },
+    { id: 3, amount: -200, source_type: 'withdrawal', occurred_on: '2026-12-03' },
+  ] }))
+  assert.equal(summary.balance, 811.2)
+  assert.equal(summary.yieldTotal, 11.2)
+  assert.equal(summary.missing, 20188.8)
+  assert.equal(summary.movements[0].id, 3)
+  assert.ok(summary.estimatedMonthlyYield > 8 && summary.estimatedMonthlyYield < 10)
+})
+
+test('reserva cobre meses de custo e meta com prazo calcula quanto guardar por mês', () => {
+  assert.equal(monthsCovered(10500, 3500), 3)
+  assert.equal(monthsCovered(1000, 0), null)
+  assert.equal(estimatedMonthlyYield(0, 100), 0)
+  const trip = goal({ kind: 'goal', is_default_reserve: false, target_amount: 6000, deadline: '2027-06-30', financial_goal_movements: [{ amount: 600 }] })
+  assert.equal(monthlyToReachGoal(trip, new Date('2026-12-03T12:00:00Z')), 900)
+  const overview = reservesOverview([goal({ financial_goal_movements: [{ amount: 7000 }] }), trip, goal({ id: 'h', scope: 'household', financial_goal_movements: [{ amount: 50 }] })], { scope: 'business', monthlyCost: 3500 })
+  assert.equal(overview.total, 7600)
+  assert.equal(overview.emergency, 7000)
+  assert.equal(overview.monthsCovered, 2)
+  assert.equal(defaultReserveGoal(overview.goals, 'business').id, 'g1')
+})
+
+test('WhatsApp: gasto da casa só quando a pessoa marca casa/pessoal', () => {
+  const home = parse('gastei 80 no mercado casa')
+  assert.equal(home.intent, 'FINANCIAL_EXPENSE_REQUEST')
+  assert.equal(home.amount, 80)
+  assert.equal(home.category_name, 'mercado')
+  assert.equal(home.financial_scope, 'household')
+  assert.equal(parse('casa: paguei 120 de luz').financial_scope, 'household')
+  assert.equal(parse('paguei 300 do aluguel (casa)').category_name, 'aluguel')
+  const business = parse('Gastei 106 reais em tráfego')
+  assert.equal(business.financial_scope, 'business')
+  assert.equal(business.category_name, 'tráfego')
+  // "Casa" no nome do lugar não muda o escopo.
+  assert.equal(parse('gastei 80 na Casa do Pão de Queijo').financial_scope, 'business')
+  assert.equal(financialScopeFromText('gastei 50 no almoço da Mugô').financial_scope, 'business')
+})
+
+test('WhatsApp: guardar, consultar reservas e cliente novo', () => {
+  const saved = parse('guardei 500 na reserva')
+  assert.equal(saved.intent, 'GOAL_CONTRIBUTION_REQUEST')
+  assert.equal(saved.amount, 500)
+  const trip = parse('guardar 300 na viagem casa')
+  assert.equal(trip.goal_query, 'viagem')
+  assert.equal(trip.financial_scope, 'household')
+  assert.equal(parse('guardei 1.000').amount, 1000)
+  for (const text of ['quanto temos guardado?', 'reservas', 'cofrinhos', 'como estão as reservas']) assert.equal(parse(text).intent, 'QUERY_RESERVES', text)
+  const lead = parse('novo cliente: Studio Fit quer tráfego pago 1.800 por mês')
+  assert.equal(lead.intent, 'NEW_LEAD')
+  assert.equal(lead.subject_query, 'Studio Fit')
+  assert.equal(lead.amount, 1800)
+  assert.equal(lead.service_interest, 'tráfego pago')
+  const withPhone = parse('cliente novo Clínica Sorriso (11) 98888-7777')
+  assert.equal(withPhone.subject_query, 'Clínica Sorriso')
+  assert.equal(withPhone.amount, null)
+  // Nada do que já existia mudou de intenção.
+  assert.equal(parse('recebi 3200 da Roove').intent, 'FINANCIAL_RECEIPT_REQUEST')
+  assert.equal(parse('Recebi 800 do freela da Tati').intent, 'FREELANCE_INCOME_REQUEST')
+  assert.equal(parse('sim').intent, 'CONFIRM_FINANCIAL')
+  assert.equal(parse('cria tarefa revisar Origami amanhã').intent, 'CREATE_TASK')
+})
+
+test('WhatsApp: escolhe o cofrinho pelo nome ou o padrão do escopo', () => {
+  const goals = [goal(), goal({ id: 'trip', name: 'Viagem', scope: 'household', kind: 'goal', is_default_reserve: false }), goal({ id: 'home', name: 'Reserva da casa', scope: 'household' })]
+  assert.equal(pickGoal(goals, { query: 'reserva', scope: 'business' }).goal.id, 'g1')
+  assert.equal(pickGoal(goals, { query: 'reserva', scope: 'household', scopeExplicit: true }).goal.id, 'home')
+  assert.equal(pickGoal(goals, { query: 'viagem', scope: 'business' }).goal.id, 'trip')
+  assert.equal(pickGoal(goals, { query: null, scope: 'private' }).kind, 'none')
+  const reply = reservesReply([goal({ financial_goal_movements: [{ amount: 2100 }] })], brl)
+  assert.match(reply, /Reserva Mugô: R\$\s2\.100,00 \(10% de R\$\s21\.000,00\)/)
+})
+
+test('IA da secretária: area=casa vira despesa da casa', () => {
+  assert.equal(secretaryActionToCommand({ tool: 'register_expense', arguments: { amount: 80, description: 'Mercado', area: 'casa' } }).financial_scope, 'household')
+  assert.equal(secretaryActionToCommand({ tool: 'register_expense', arguments: { amount: 80, description: 'Uber' } }).financial_scope, 'business')
+})
+
+test('contador: menu só com o financeiro da Mugô', () => {
+  const groups = visibleGroups({ role: 'accountant', isLegacy: false, loading: false })
+  assert.deepEqual(groups.map((group) => group.id), ['finance'])
+  const ids = groups[0].links.map((link) => link.id)
+  assert.ok(ids.every((id) => ACCOUNTANT_PAGES.includes(id)))
+  for (const hidden of ['financial-goals', 'collections']) assert.equal(ids.includes(hidden), false)
+  const finance = visibleGroups({ role: 'finance', isLegacy: false, loading: false }).find((group) => group.id === 'finance')
+  assert.ok(finance.links.some((link) => link.id === 'financial-goals'))
+})
+
+test('migration: contador só leitura e cofrinhos com origem do movimento', () => {
+  const sql = fs.readFileSync(new URL('../supabase/migrations/202612030002_cofrinhos_contador.sql', import.meta.url), 'utf8')
+  assert.match(sql, /role in\('admin','manager','finance','commercial','operations','viewer','accountant'\)/)
+  assert.match(sql, /when public\.current_user_role\(\)='accountant' then p_permission in\('finance\.view_business','finance\.export'\)/)
+  assert.match(sql, /as restrictive for insert to authenticated with check\(not public\.is_accountant\(\)\)/)
+  assert.match(sql, /action_type in\('expense','receipt','freelance_income','goal_contribution'\)/)
+  assert.match(sql, /reserve_percentage numeric\(5,2\) not null default 10/)
+  // A permissão do contador vem antes das permissões individuais: nada libera Casa/Privado para ele.
+  assert.ok(sql.indexOf("current_user_role()='accountant'") < sql.indexOf('from public.financial_permissions p where'))
+})

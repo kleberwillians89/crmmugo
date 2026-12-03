@@ -1,0 +1,58 @@
+/* Reservas (cofrinhos) — usa os tokens do tema Mugô. */
+.reserves-page { display: grid; gap: 16px; }
+.reserves-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.reserves-summary article { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 14px 16px; display: grid; gap: 4px; box-shadow: var(--shadow-card); }
+.reserves-summary span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.reserves-summary strong { font-family: var(--font-display); font-size: 24px; color: var(--text-primary); }
+.reserves-summary strong em { font-style: normal; font-size: 13px; color: var(--text-muted); margin-left: 2px; }
+.reserves-summary small { color: var(--text-secondary); font-size: 12px; }
+
+.pay-first { display: grid; gap: 12px; }
+.pay-first header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.pay-first h2 { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 16px; }
+.pay-first p { margin: 0; color: var(--text-secondary); }
+.pay-first dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0; }
+.pay-first dl div { background: var(--surface-muted); border-radius: var(--radius-md); padding: 10px 12px; }
+.pay-first dt { font-size: 12px; color: var(--text-muted); }
+.pay-first dd { margin: 2px 0 0; font-weight: 600; font-size: 16px; }
+.pay-first dl div.pending dd { color: var(--warning); }
+.pay-first dl div.ok dd { color: var(--success); }
+.pay-first > .button { justify-self: start; }
+.reserves-page .hint { color: var(--text-muted); font-size: 13px; margin: 0; }
+.reserves-empty h2 { margin: 0 0 6px; font-size: 16px; }
+.reserves-empty p { margin: 0 0 12px; color: var(--text-secondary); max-width: 640px; }
+
+.reserve-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.reserve-card { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 16px; display: grid; gap: 10px; box-shadow: var(--shadow-card); }
+.reserve-card.muted { opacity: .65; }
+.reserve-card header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.reserve-card header strong { display: block; font-size: 15px; }
+.reserve-card header small { color: var(--text-muted); font-size: 12px; }
+.reserve-card header b { font-family: var(--font-display); font-size: 20px; white-space: nowrap; }
+.reserve-progress { height: 8px; border-radius: 99px; background: var(--surface-muted); overflow: hidden; }
+.reserve-progress span { display: block; height: 100%; background: var(--success); border-radius: inherit; transition: width .3s ease; }
+.reserve-target { margin: 0; font-size: 12px; color: var(--text-secondary); }
+.reserve-card dl { display: grid; gap: 6px; margin: 0; }
+.reserve-card dl div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.reserve-card dt { color: var(--text-muted); }
+.reserve-card dd { margin: 0; text-align: right; color: var(--text-primary); }
+.reserve-card footer { display: flex; flex-wrap: wrap; gap: 6px; }
+.reserve-card footer .button { display: inline-flex; align-items: center; gap: 4px; }
+.reserve-card details summary { cursor: pointer; font-size: 12px; color: var(--text-muted); }
+.reserve-history { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 12px; }
+.reserve-history li { display: grid; grid-template-columns: 78px 1fr auto; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border-subtle); }
+.reserve-history b.negative { color: var(--danger); }
+
+.reserve-form .reserve-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.reserve-form .wide { grid-column: 1 / -1; }
+.reserve-form label.check { display: flex; align-items: center; gap: 8px; color: var(--text-primary); }
+.reserve-form label.check input { width: auto; min-height: 0; height: auto; }
+.reserve-form .page-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 640px) {
+  .reserve-cards { grid-template-columns: 1fr; }
+  .reserve-form .reserve-form-grid { grid-template-columns: 1fr; }
+  .pay-first header { flex-direction: column; }
+}
+
+.accountant-banner { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-muted); color: var(--text-secondary); font-size: 13px; }

@@ -60,7 +60,7 @@ for (const tab of [
   "Cobranças",
   "Dívidas",
   "Caixa Freela",
-  "Metas & Reservas",
+  "Reservas",
   "Fechamento mensal",
   "Exportar para contador",
 ])
