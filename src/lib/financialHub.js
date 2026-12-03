@@ -5,7 +5,7 @@ export const uniqueFinancialRows=(rows=[])=>[...new Map(rows.filter((row)=>row?.
 
 export function buildFinancialOverview({receivables=[],payables=[],debts=[],freelance=[],goals=[],plans=[],pipeline=[]},period,{scope='all',requireOpeningBalance=false}={}){
   const allowed=(rowScope)=>scope==='all'||rowScope===scope
-  const income=uniqueFinancialRows(receivables).filter((row)=>allowed('business')&&competenceKey(row.reference_month||row.due_date)===period&&row.status!=='cancelled')
+  const income=uniqueFinancialRows(receivables).filter((row)=>allowed('business')&&competenceKey(row.reference_month||row.due_date)===period&&!['cancelled','refunded','failed','draft'].includes(row.status))
   const expenses=uniqueFinancialRows(payables).filter((row)=>allowed(row.expenses?.financial_scope||'business')&&competenceKey(row.reference_month||row.due_date)===period&&row.status!=='cancelled')
   const scopedDebts=debts.filter((row)=>allowed(row.owner_scope||'business')),scopedFreelance=freelance.filter((row)=>allowed(row.scope||'business')),scopedGoals=goals.filter((row)=>allowed(row.scope||'business'))
   const forecastRevenue=income.reduce((sum,row)=>sum+value(row.projected_brl_amount??row.amount),0)
@@ -23,8 +23,8 @@ export function buildFinancialOverview({receivables=[],payables=[],debts=[],free
 
 export function buildFinancialCalendar({receivables=[],payables=[],debts=[],freelance=[],goals=[]},period){
   return[
-    ...uniqueFinancialRows(receivables).filter((row)=>competenceKey(row.due_date)===period).map((row)=>({id:`income:${row.id}`,date:row.due_date,kind:row.status==='paid'?'received':'receivable',scope:'business',label:row.clients?.company_name||row.description||'Recebimento',amount:value(row.actual_brl_amount??row.received_amount)||value(row.projected_brl_amount??row.amount),source:row})),
-    ...uniqueFinancialRows(payables).filter((row)=>competenceKey(row.due_date)===period).map((row)=>({id:`expense:${row.id}`,date:row.due_date,kind:row.status==='paid'?'expense_paid':'expense_due',scope:row.expenses?.financial_scope||'business',label:row.expenses?.name||'Despesa',amount:value(row.paid_amount)||value(row.amount),source:row})),
+    ...uniqueFinancialRows(receivables).filter((row)=>competenceKey(row.due_date)===period&&!['cancelled','refunded','failed','draft'].includes(row.status)).map((row)=>({id:`income:${row.id}`,date:row.due_date,kind:row.status==='paid'?'received':'receivable',scope:'business',label:row.clients?.company_name||row.description||'Recebimento',amount:value(row.actual_brl_amount??row.received_amount)||value(row.projected_brl_amount??row.amount),source:row})),
+    ...uniqueFinancialRows(payables).filter((row)=>competenceKey(row.due_date)===period&&row.status!=='cancelled').map((row)=>({id:`expense:${row.id}`,date:row.due_date,kind:row.status==='paid'?'expense_paid':'expense_due',scope:row.expenses?.financial_scope||'business',label:row.expenses?.name||'Despesa',amount:value(row.paid_amount)||value(row.amount),source:row})),
     ...debts.filter((row)=>competenceKey(row.due_date)===period&&row.status!=='paid').map((row)=>({id:`debt:${row.id}`,date:row.due_date,kind:'debt',scope:row.owner_scope,label:row.name,amount:value(row.current_balance),source:row})),
     ...freelance.filter((row)=>competenceKey(row.movement_date)===period&&row.status!=='cancelled').map((row)=>({id:`freelance:${row.id}`,date:row.movement_date,kind:'freelance',scope:row.scope,label:row.project_source,amount:value(row.amount),source:row})),
     ...goals.flatMap((goal)=>(goal.financial_goal_movements||[]).filter((row)=>competenceKey(row.competence||row.occurred_on)===period).map((row)=>({id:`goal:${row.id}`,date:row.occurred_on,kind:'reserve',scope:goal.scope||'business',label:goal.name,amount:value(row.amount),source:row}))),
