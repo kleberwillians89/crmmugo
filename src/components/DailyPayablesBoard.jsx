@@ -50,9 +50,11 @@ export function DailyPayablesBoard({ today, onNavigate }) {
     if (remaining > 0) columns[row.due_date < today ? 0 : row.due_date === today ? 1 : 2].rows.push({ row, value: remaining })
   }
 
-  return <section className="dashboard-panel" aria-label="Quadro de gastos diários">
-    <h2>Gastos do dia</h2>
-    <button className="button secondary" onClick={() => onNavigate('accounts-payable')}>Abrir contas a pagar</button>
+  return <section className="dashboard-panel daily-payables" aria-label="Quadro de gastos diários">
+    <header className="daily-payables-head">
+      <h2>Gastos do dia</h2>
+      <button className="button secondary small" onClick={() => onNavigate('accounts-payable')}>Abrir despesas</button>
+    </header>
     <nav className="today-filters" aria-label="Escopo dos gastos">
       {allowedScopes.map(([id, label]) => <button key={id} className={id === selectedScope ? 'active' : ''}
         aria-pressed={id === selectedScope} onClick={() => setScope(id)}>{label}</button>)}

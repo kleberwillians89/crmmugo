@@ -22,6 +22,10 @@ import {
   normalizeBrazilianPhone,
 } from "../lib/whatsapp";
 import { PageHeader } from "./PageHeader";
+
+// Rótulos em português para a tabela de despesas (antes apareciam "business", "shared", "paid"...).
+const EXPENSE_SCOPE_LABEL = { business: "Mugô", household: "Casa", private: "Privado", shared: "Casa", personal: "Privado", pending_review: "A revisar" };
+const INSTALLMENT_STATUS_LABEL = { draft: "Rascunho", pending: "A pagar", partial: "Parcial", paid: "Pago", overdue: "Vencida", cancelled: "Cancelada" };
 import { FeedbackMessage } from "./FeedbackMessage";
 
 const money = (value) =>
@@ -266,7 +270,7 @@ export function AccountsPayablePage() {
     <div>
       <PageHeader
         eyebrow="Financeiro"
-        title="Contas a pagar"
+        title="Despesas"
         description="Entrada única para softwares, prestadores, infraestrutura e despesas recorrentes ou variáveis."
         actions={
           canManageFinance && (
@@ -511,10 +515,10 @@ function PayablesTable({ rows, hasUndated, canWrite, onPaid, onCreate }) {
                   </small>
                 </td>
                 <td>{date(row.due_date)}</td>
-                <td>{row.expenses?.scope}</td>
+                <td>{EXPENSE_SCOPE_LABEL[row.expenses?.financial_scope] || EXPENSE_SCOPE_LABEL[row.expenses?.scope] || row.expenses?.scope || '—'}</td>
                 <td>{money(row.amount)}</td>
                 <td>{money(row.business_amount)}</td>
-                <td>{row.status}</td>
+                <td><span className={`status-chip ${row.status}`}>{INSTALLMENT_STATUS_LABEL[row.status] || row.status}</span></td>
                 <td>
                   {canWrite && row.status !== "paid" && (
                     <button

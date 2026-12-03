@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { NAVIGATION_GROUPS, areaForPage, visibleGroups } from '../config/navigationGroups'
 
@@ -24,15 +26,54 @@ export function CompactTabs({ links, primary, active, label, onNavigate, classNa
           {link.label}
         </button>
       ))}
-      {more.length > 0 && (
-        <select aria-label={`Mais opções de ${label}`} value={selected?.id || ''}
-          className="compact-tabs-more"
-          onChange={(event) => event.target.value && onNavigate(event.target.value)}>
-          <option value="" disabled>Mais opções</option>
-          {more.map((link) => <option key={link.id} value={link.id}>{link.label}</option>)}
-        </select>
-      )}
+      {more.length > 0 && <MoreMenu items={more} active={active} label={label} selected={selected} onNavigate={onNavigate} />}
     </nav>
+  )
+}
+
+// "Mais opções": menu próprio (antes era um <select> do navegador, que destoava do resto).
+function MoreMenu({ items, active, label, selected, onNavigate }) {
+  const [open, setOpen] = useState(false)
+  const [position, setPosition] = useState(null)
+  const ref = useRef(null)
+  const trigger = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const close = (event) => { if (!ref.current?.contains(event.target)) setOpen(false) }
+    const onKey = (event) => { if (event.key === 'Escape') setOpen(false) }
+    const dismiss = () => setOpen(false)
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', onKey)
+    window.addEventListener('resize', dismiss)
+    window.addEventListener('scroll', dismiss, true)
+    return () => {
+      document.removeEventListener('mousedown', close); document.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', dismiss); window.removeEventListener('scroll', dismiss, true)
+    }
+  }, [open])
+  // As abas rolam na horizontal (overflow), então o menu fica fixo na tela para não ser cortado.
+  const toggle = () => {
+    const rect = trigger.current?.getBoundingClientRect()
+    if (rect) setPosition({ top: rect.bottom + 6, left: Math.max(8, Math.min(rect.left, window.innerWidth - 248)) })
+    setOpen((value) => !value)
+  }
+  return (
+    <div className="tabs-more" ref={ref}>
+      <button ref={trigger} type="button" className={`tabs-more-trigger${selected ? ' active' : ''}`} aria-haspopup="menu" aria-expanded={open}
+        aria-label={`Mais opções de ${label}`} onClick={toggle}>
+        {selected ? selected.label : 'Mais'} <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="tabs-more-menu" role="menu" style={position ? { top: position.top, left: position.left } : undefined}>
+          {items.map((link) => (
+            <button key={link.id} type="button" role="menuitem" className={active === link.id ? 'active' : ''}
+              onClick={() => { setOpen(false); if (active !== link.id) onNavigate(link.id) }}>
+              {link.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 

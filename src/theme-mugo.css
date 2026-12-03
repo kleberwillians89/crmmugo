@@ -108,7 +108,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .app-shell .global-search { max-width: 440px; margin: 0 0 18px; }
 .app-shell .global-search > label { border-radius: 8px; box-shadow: none; padding: 1px 8px 1px 11px; border-color: var(--border-subtle); color: var(--text-muted); }
 .app-shell .global-search input { min-height: 32px; background: transparent; font-size: 13px; }
-.app-shell .global-search kbd { font-size: 10px; padding: 1px 6px; }
+.app-shell .global-search kbd { font-size: 11px; padding: 1px 6px; }
 .app-shell .task-form-modal { border-radius: 12px; }
 .app-shell .pulse-bell { top: 14px; padding: 7px 10px; box-shadow: none; border-color: var(--border-subtle); }
 .app-shell .assistant-trigger { padding: 9px 14px; background: var(--text-primary); font-size: 13px; font-weight: 500; box-shadow: var(--shadow-float); }
@@ -155,7 +155,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .tv-title em { flex: none; font-style: normal; font-size: 11px; font-weight: 600; color: #2f5f8a; background: #e9f0f7; border-radius: 5px; padding: 1px 6px; }
 .tv-tag:empty { visibility: hidden; }
 .tv-tag { justify-self: end; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--text-secondary); background: var(--brand-soft); border-radius: 5px; padding: 2px 7px; }
-.tv-av { width: 22px; height: 22px; flex: none; display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 600; }
+.tv-av { width: 22px; height: 22px; flex: none; display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-size: 11px; font-weight: 600; }
 .tv-av.empty { background: transparent; border: 1.5px dashed var(--border-strong); }
 .tv-av.soft { background: #e9e2d4; color: var(--text-primary); width: 28px; height: 28px; font-size: 11px; }
 .tv-due { font-size: 12px; color: var(--text-muted); text-align: right; white-space: nowrap; }
