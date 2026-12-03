@@ -66,7 +66,5 @@ tarefas de quem pergunta; a receber no mês e no próximo; recebido no mês; des
 quem pode ver, Casa/Privado); reservas; e funil comercial. Financeiro e funil só aparecem para
 admin/gestor. Ela só lê: para registrar algo, explica qual comando mandar (que continua pedindo "sim").
 
-- Com o secret `ANTHROPIC_API_KEY` no Supabase, usa Claude (`claude-opus-5-5`, o mesmo da Ruah).
-- Sem ele, usa a OpenAI que a secretária já usa (`OPENAI_API_KEY` + `TASK_COMMAND_MODEL`).
-- `MUGO_ASSISTANT_MODEL` troca o modelo, se quiser.
+- Usa a mesma IA que a secretária já usa no CRM da Mugô (OpenAI: `OPENAI_API_KEY` + `TASK_COMMAND_MODEL`). Não precisa de secret novo.
 - No `task_command_events`, essas respostas aparecem com `processing_path = crm_answer`.

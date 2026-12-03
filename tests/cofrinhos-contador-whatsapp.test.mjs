@@ -173,11 +173,12 @@ test('secretária conversa no lugar do "não entendi", com os dados do CRM', asy
   assert.equal(turns.at(-1).role, 'user')
 
   let sent
-  const fetcher = async (url, init) => { sent = { url, body: JSON.parse(init.body), headers: init.headers }; return { ok: true, json: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Falta receber R$ 4.700,00 — sendo R$ 3.200,00 da Roove.' }] }) } }
-  const reply = await answerWithLlm({ anthropicKey: 'k', system: answerSystem({ memberName: 'Kleber Willians', todayIso: '2026-12-03' }), data, turns: [{ role: 'user', content: 'quanto falta receber?' }], fetcher })
-  assert.equal(sent.url, 'https://api.anthropic.com/v1/messages')
-  assert.equal(sent.body.model, 'claude-opus-5-5')
-  assert.match(sent.body.system[0].text, /Kleber/)
+  const fetcher = async (url, init) => { sent = { url, body: JSON.parse(init.body) }; return { ok: true, json: async () => ({ output: [{ type: 'message', content: [{ type: 'output_text', text: 'Falta receber R$ 4.700,00 — sendo R$ 3.200,00 da Roove.' }] }] }) } }
+  const reply = await answerWithLlm({ openaiKey: 'k', model: 'modelo-da-secretaria', system: answerSystem({ memberName: 'Kleber Willians', todayIso: '2026-12-03' }), data, turns: [{ role: 'user', content: 'quanto falta receber?' }], fetcher })
+  assert.equal(sent.url, 'https://api.openai.com/v1/responses')
+  assert.equal(sent.body.model, 'modelo-da-secretaria')
+  assert.match(sent.body.input[0].content, /Kleber/)
+  assert.match(sent.body.input[0].content, /<dados_do_crm>/)
   assert.equal(reply, 'Falta receber R$ 4.700,00, sendo R$ 3.200,00 da Roove.')
   assert.equal(await answerWithLlm({ system: 's', data, turns: [{ role: 'user', content: 'x' }], fetcher }), null)
 })

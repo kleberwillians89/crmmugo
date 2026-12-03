@@ -264,11 +264,11 @@ async function crmSnapshot(admin:any,event:any){
 }
 // Quando nenhum comando serviu, a secretária conversa (como a IA da Ruah) em vez de devolver "não entendi".
 async function crmAnswer(admin:any,event:any,history:any[]){
-  const anthropicKey=Deno.env.get('ANTHROPIC_API_KEY')||'',openaiKey=Deno.env.get('OPENAI_API_KEY')||''
-  const model=anthropicKey?(Deno.env.get('MUGO_ASSISTANT_MODEL')||'claude-opus-5-5'):(Deno.env.get('MUGO_ASSISTANT_MODEL')||Deno.env.get('TASK_COMMAND_MODEL')||Deno.env.get('OPENAI_MODEL')||'')
-  if(!anthropicKey&&!(openaiKey&&model))return null
+  // Mesma IA (OpenAI) e mesmo modelo que a secretária já usa para entender os comandos.
+  const openaiKey=Deno.env.get('OPENAI_API_KEY')||'',model=Deno.env.get('TASK_COMMAND_MODEL')||Deno.env.get('OPENAI_MODEL')||''
+  if(!(openaiKey&&model))return null
   const data=await crmSnapshot(admin,event)
-  return answerWithLlm({anthropicKey,openaiKey,model,system:answerSystem({memberName:event.team_member?.name,todayIso:today()}),data,turns:toTurns(history,event.raw_text)})
+  return answerWithLlm({openaiKey,model,system:answerSystem({memberName:event.team_member?.name,todayIso:today()}),data,turns:toTurns(history,event.raw_text)})
 }
 async function recordEvent(admin:any,event:any,type:string,title:string,description:string,metadata:any={},itemIndex:number|null=null,occurredAt:string|null=null){
   const actionPart=Number.isInteger(event.action_index)?`:action:${event.action_index}`:''

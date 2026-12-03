@@ -1,4 +1,4 @@
-// Secretária conversacional (mesmo modelo da IA da Ruah): quando a mensagem não é um comando conhecido,
+// Secretária conversacional (mesmo jeito da IA da Ruah, com a IA que o CRM da Mugô já usa): quando a mensagem não é um comando conhecido,
 // em vez de "Não entendi", responde em linguagem natural a partir de uma foto dos dados reais do CRM.
 // Só lê: nunca registra nada. Ações continuam passando pelos comandos com confirmação.
 const clean = (value, max = 4000) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -96,21 +96,9 @@ export function humanize(text) {
   return String(text ?? '').replace(/\s+[—–]\s+/g, ', ').replace(/[—–]/g, ', ').replace(/,\s*,/g, ',').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1500)
 }
 
-// Claude (como na Ruah) quando houver ANTHROPIC_API_KEY; senão OpenAI, que já é a IA da secretária.
-export async function answerWithLlm({ anthropicKey = '', openaiKey = '', model = '', system, data, turns, fetcher = fetch, timeoutMs = 25_000 }) {
+// Usa a mesma IA da secretária do CRM da Mugô (OpenAI, OPENAI_API_KEY + TASK_COMMAND_MODEL/OPENAI_MODEL).
+export async function answerWithLlm({ openaiKey = '', model = '', system, data, turns, fetcher = fetch, timeoutMs = 25_000 }) {
   if (!turns?.length) return null
-  if (anthropicKey) {
-    const response = await fetcher('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'x-api-key': anthropicKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: model || 'claude-opus-5-5', max_tokens: 800, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }, { type: 'text', text: data }], messages: turns }),
-      signal: AbortSignal.timeout(timeoutMs),
-    })
-    if (!response.ok) return null
-    const body = await response.json()
-    if (body?.stop_reason === 'refusal') return null
-    return humanize((body?.content || []).filter((block) => block.type === 'text').map((block) => block.text).join('')) || null
-  }
   if (openaiKey && model) {
     const response = await fetcher('https://api.openai.com/v1/responses', {
       method: 'POST',
