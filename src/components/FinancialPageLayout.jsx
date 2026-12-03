@@ -1,3 +1,5 @@
+import { CompactTabs } from './SectionTabs'
+
 export function FinancialPageLayout({ children, active, onNavigate }) {
   const tabs = [
     ["finance-summary", "Visão Geral"],
@@ -13,18 +15,9 @@ export function FinancialPageLayout({ children, active, onNavigate }) {
   ];
   return (
     <div className="financial-layout">
-      <nav className="section-tabs" aria-label="Navegação financeira">
-        {tabs.map(([id, label]) => (
-          <button
-            type="button"
-            key={id}
-            className={active === id ? "active" : ""}
-            onClick={() => onNavigate?.(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
+      <CompactTabs links={tabs.map(([id, label]) => ({ id, label }))}
+        primary={["finance-summary", "finance", "accounts-payable"]}
+        active={active} label="Financeiro" onNavigate={onNavigate} />
       {children}
     </div>
   );
