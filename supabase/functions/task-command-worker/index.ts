@@ -5,7 +5,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { HELP_TEXT, REFERENTIAL_ALL_WORDS, parseMultiSelection, parseNamedDelegation, parseSelfTask, selectionActionIntent, REFERENTIAL_ORDINAL_MAP, foldReferential, foldText, hasExplicitWriteSignal, isTaskCreationCommandOnly, parseInternalCommand, parseTaskSchedule, resolveRelativeDate, splitInlineNumberedList, taskShortId, taskTitleFromText } from '../_shared/internalCommandCore.js'
 import { getMemberTaskReadModel } from '../_shared/internalAssistantReadModel.js'
 import { SCOPE_LABEL, goalBalance, pickGoal, reserveSuggestion, reservesReply } from '../_shared/reservesCore.js'
-import { receivablePeriod, receivablesReply, summarizeReceivables } from '../_shared/receivablesCore.js'
+import { payablesReply, receivablePeriod, receivablesReply, summarizePayables, summarizeReceivables } from '../_shared/receivablesCore.js'
 import { answerSystem, answerWithLlm, isGenericClarify, snapshotText, toTurns } from '../_shared/crmAnswerCore.js'
 import { collectionConfirmation, collectionPhoneOptions, collectionPhoneQuestion, parseCollectionAmount } from '../_shared/collectionCore.js'
 import { asaasConfigFromEnv, ensureAsaasCharge } from '../_shared/asaasCore.js'
@@ -38,7 +38,7 @@ const formatRegisteredAt = (createdAt: string) => {
 // HELP nunca é fallback universal — reservado para pedidos explícitos de ajuda (ver GREETING_PATTERN/
 // HELP_PATTERN no parser). Texto livre não reconhecido recebe uma pergunta de esclarecimento genérica.
 const CLARIFY_TEXT = 'Não entendi esse comando. Pode me dizer de outro jeito o que você precisa?'
-const ALLOWED_INTENTS = new Set(['CREATE_TASK','LIST_TODAY','LIST_MINE','LIST_TEAM','LIST_OVERDUE','DAY_SUMMARY','WEEK_SUMMARY','PLAN_MY_DAY','COMPLETE_TASK','START_TASK','CANCEL_TASK','UPDATE_TASK_STATUS','MOVE_TASK','SET_PRIORITY','ASSIGN_TASK','LIST_WAITING_ATTENDANCE','ASSIGN_CONVERSATION','TAKE_CONVERSATION','PAUSE_AUTOMATION','RESUME_AUTOMATION','LIST_PENDING_CHARGES','ACTIVITY_START','ACTIVITY_COMPLETE','ACTIVITY_DATE_RESOLUTION','RECORD_DECISION','RECORD_OBSERVATION','RECORD_TIME','RECORD_PROPOSAL','UPDATE_PROPOSAL','ATTACH_PROPOSAL_FILE','FINANCIAL_EXPENSE_REQUEST','FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','CONFIRM_FINANCIAL','CANCEL_FINANCIAL','COLLECTION_ACTIVITY','COLLECTION_SEND','FOLLOW_UP','CLIENT_UPDATE','DOCUMENT','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_EXPENSES','QUERY_PENDING_CONFIRMATIONS','QUERY_WEEKLY_HOURS','GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','QUERY_RECEIVABLES_MONTH','HELP'])
+const ALLOWED_INTENTS = new Set(['CREATE_TASK','LIST_TODAY','LIST_MINE','LIST_TEAM','LIST_OVERDUE','DAY_SUMMARY','WEEK_SUMMARY','PLAN_MY_DAY','COMPLETE_TASK','START_TASK','CANCEL_TASK','UPDATE_TASK_STATUS','MOVE_TASK','SET_PRIORITY','ASSIGN_TASK','LIST_WAITING_ATTENDANCE','ASSIGN_CONVERSATION','TAKE_CONVERSATION','PAUSE_AUTOMATION','RESUME_AUTOMATION','LIST_PENDING_CHARGES','ACTIVITY_START','ACTIVITY_COMPLETE','ACTIVITY_DATE_RESOLUTION','RECORD_DECISION','RECORD_OBSERVATION','RECORD_TIME','RECORD_PROPOSAL','UPDATE_PROPOSAL','ATTACH_PROPOSAL_FILE','FINANCIAL_EXPENSE_REQUEST','FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','CONFIRM_FINANCIAL','CANCEL_FINANCIAL','COLLECTION_ACTIVITY','COLLECTION_SEND','FOLLOW_UP','CLIENT_UPDATE','DOCUMENT','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_EXPENSES','QUERY_PENDING_CONFIRMATIONS','QUERY_WEEKLY_HOURS','GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','QUERY_RECEIVABLES_MONTH','QUERY_PAYABLES_MONTH','HELP'])
 // Comandos que expõem ou movimentam financeiro empresarial/comercial sensível: exigem admin ou manager.
 // Tarefas, atividades, horas, observações e solicitação de despesa continuam liberadas ao operador.
 const FINANCIAL_ADMIN_INTENTS = new Set(['FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','COLLECTION_SEND','COLLECTION_AMOUNT_EDIT','LIST_PENDING_CHARGES','RECORD_PROPOSAL','UPDATE_PROPOSAL','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_RECEIVABLES_MONTH','QUERY_EXPENSES'])
@@ -211,13 +211,26 @@ async function offerReserveAfterIncome(admin:any,event:any,amount:number,source:
   }catch{return null}
 }
 
+async function payablesFor(admin:any,event:any,period:string,scopes:string[]){
+  const [py,pm]=period.split('-').map(Number),nextMonth=pm===12?`${py+1}-01-01`:`${py}-${String(pm+1).padStart(2,'0')}-01`
+  const rows=await admin.from('expense_installments').select('amount,paid_amount,status,due_date,reference_month,expenses(name,financial_scope,deleted_at)').eq('organization_id',event.organization_id).lt('due_date',nextMonth).neq('status','cancelled').limit(3000)
+  if(rows.error)throw rows.error
+  return summarizePayables(rows.data||[],period,today(),scopes)
+}
+async function allowedScopes(admin:any,event:any){
+  const scopes:string[]=[]
+  for(const scope of ['business','household','private'])if(await canActorUseScope(admin,event,scope).catch(()=>false))scopes.push(scope)
+  return scopes
+}
+
 // Foto dos dados do CRM para a secretária conversar (só leitura, respeitando o perfil de quem pergunta).
 async function crmSnapshot(admin:any,event:any){
   const org=event.organization_id,now=today(),period=now.slice(0,7)
   const [y,m]=period.split('-').map(Number),next=m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`
   const [ny,nm]=next.split('-').map(Number),afterNext=nm===12?`${ny+1}-01-01`:`${ny}-${String(nm+1).padStart(2,'0')}-01`
   const sections:any={}
-  const safe=async(fn:()=>Promise<void>)=>{try{await fn()}catch(error:any){console.log(JSON.stringify({event:'crm_snapshot_section_failed',message:clean(error?.message,200)}))}}
+  sections.failed=[]
+  const safe=async(fn:()=>Promise<void>,name='dados')=>{try{await fn()}catch(error:any){sections.failed.push(name);console.log(JSON.stringify({event:'crm_snapshot_section_failed',section:name,message:clean(error?.message,200)}))}}
   await safe(async()=>{const model=await getMemberTaskReadModel(admin,org,event.team_member_id,now);sections.tasks={today:model.candidateItems.filter((item:any)=>item.due_date===now),overdue:model.candidateItems.filter((item:any)=>item.due_date<now)}})
   const financeAdmin=await isAdminActor(admin,event)
   if(financeAdmin){
@@ -226,12 +239,12 @@ async function crmSnapshot(admin:any,event:any){
       if(rows.error)throw rows.error
       sections.receivables=summarizeReceivables(rows.data||[],period,now)
       sections.nextReceivables=summarizeReceivables(rows.data||[],next,now)
-    })
+    },'a receber')
     await safe(async()=>{
       const rows=await admin.from('invoice_installments').select('received_amount').eq('organization_id',org).eq('status','paid').gte('paid_at',`${period}-01T00:00:00-03:00`)
       if(rows.error)throw rows.error
       sections.receivedMonth=(rows.data||[]).reduce((sum:number,row:any)=>sum+Number(row.received_amount||0),0)
-    })
+    },'recebido no mês')
     await safe(async()=>{
       const rows=await admin.from('commercial_opportunities').select('name,stage,estimated_value,updated_at').eq('organization_id',org).not('stage','in','(won,lost)').order('updated_at',{ascending:false}).limit(300)
       if(rows.error)throw rows.error
@@ -239,22 +252,9 @@ async function crmSnapshot(admin:any,event:any){
       sections.pipeline={count:(rows.data||[]).length,value:(rows.data||[]).reduce((sum:number,row:any)=>sum+Number(row.estimated_value||0),0),byStage,recent:(rows.data||[]).map((row:any)=>({name:row.name,stage:row.stage,value:Number(row.estimated_value)||0}))}
     })
   }
-  const scopes:string[]=[]
-  for(const scope of ['business','household','private'])if(await canActorUseScope(admin,event,scope).catch(()=>false))scopes.push(scope)
+  const scopes=await allowedScopes(admin,event)
   if(scopes.length){
-    await safe(async()=>{
-      const rows=await admin.from('expense_installments').select('amount,paid_amount,status,due_date,expenses(name,financial_scope)').eq('organization_id',org).eq('reference_month',`${period}-01`).neq('status','cancelled').limit(500)
-      if(rows.error)throw rows.error
-      const expenses:any={}
-      for(const row of rows.data||[]){
-        const scope=row.expenses?.financial_scope||'business';if(!scopes.includes(scope))continue
-        const group=expenses[scope]||={total:0,paid:0,items:[]}
-        group.total+=Number(row.amount||0);group.paid+=row.status==='paid'?Number(row.amount||0):Number(row.paid_amount||0)
-        group.items.push({name:row.expenses?.name||'Despesa',amount:Number(row.amount||0),status:row.status,due_date:row.due_date})
-      }
-      for(const group of Object.values(expenses) as any[])group.items.sort((a:any,b:any)=>b.amount-a.amount)
-      if(Object.keys(expenses).length)sections.expenses=expenses
-    })
+    await safe(async()=>{sections.payables=await payablesFor(admin,event,period,scopes);sections.payablesScopes=scopes},'contas a pagar')
     await safe(async()=>{
       const goals=(await listActiveGoals(admin,org)).filter((goal:any)=>scopes.includes(goal.scope||'business'))
       if(goals.length)sections.reserves=goals.map((goal:any)=>({name:goal.name,scope:goal.scope||'business',balance:goalBalance(goal),target:Number(goal.target_amount)||0}))
@@ -264,11 +264,11 @@ async function crmSnapshot(admin:any,event:any){
 }
 // Quando nenhum comando serviu, a secretária conversa (como a IA da Ruah) em vez de devolver "não entendi".
 async function crmAnswer(admin:any,event:any,history:any[]){
-  const anthropicKey=Deno.env.get('ANTHROPIC_API_KEY')||'',openaiKey=Deno.env.get('OPENAI_API_KEY')||''
-  const model=anthropicKey?(Deno.env.get('MUGO_ASSISTANT_MODEL')||'claude-opus-5-5'):(Deno.env.get('MUGO_ASSISTANT_MODEL')||Deno.env.get('TASK_COMMAND_MODEL')||Deno.env.get('OPENAI_MODEL')||'')
-  if(!anthropicKey&&!(openaiKey&&model))return null
+  // Mesma IA (OpenAI) e mesmo modelo que a secretária já usa para entender os comandos.
+  const openaiKey=Deno.env.get('OPENAI_API_KEY')||'',model=Deno.env.get('TASK_COMMAND_MODEL')||Deno.env.get('OPENAI_MODEL')||''
+  if(!(openaiKey&&model))return null
   const data=await crmSnapshot(admin,event)
-  return answerWithLlm({anthropicKey,openaiKey,model,system:answerSystem({memberName:event.team_member?.name,todayIso:today()}),data,turns:toTurns(history,event.raw_text)})
+  return answerWithLlm({openaiKey,model,system:answerSystem({memberName:event.team_member?.name,todayIso:today()}),data,turns:toTurns(history,event.raw_text),todayIso:today()})
 }
 async function recordEvent(admin:any,event:any,type:string,title:string,description:string,metadata:any={},itemIndex:number|null=null,occurredAt:string|null=null){
   const actionPart=Number.isInteger(event.action_index)?`:action:${event.action_index}`:''
@@ -875,25 +875,36 @@ async function execute(admin: any, event: any, command: any) {
       return{status:'confirmation_required',reply:`Registrar ${brl(command.amount)} do freela ${description} no Caixa Freela? Responda “sim” ou “não”.`}
     }
     const rows=await admin.from('invoice_installments').select('id,amount,received_amount,status,due_date,reference_month,clients(company_name)').eq('organization_id',org).in('status',['pending','partial','overdue']).limit(200);if(rows.error)throw rows.error
-    const needle=foldText(command.subject_query),matches=(rows.data||[]).filter((item:any)=>foldText(item.clients?.company_name).includes(needle)&&Math.abs((Number(item.amount)-Number(item.received_amount||0))-Number(command.amount))<0.01)
-    if(matches.length!==1)return 'Não encontrei uma única cobrança em aberto com esse cliente e valor. Confira os dados antes de confirmar.'
-    const installment=matches[0],description=installment.clients?.company_name||clean(command.subject_query)
+    const needle=foldText(command.subject_query),remaining=(item:any)=>Math.round((Number(item.amount)-Number(item.received_amount||0))*100)/100
+    const ofClient=(rows.data||[]).filter((item:any)=>foldText(item.clients?.company_name).includes(needle)).sort((a:any,b:any)=>String(a.due_date).localeCompare(String(b.due_date)))
+    const exact=ofClient.filter((item:any)=>Math.abs(remaining(item)-Number(command.amount))<0.01)
+    // Valor exato de uma parcela em aberto; senão, a única parcela em aberto do cliente (recebimento parcial ou total).
+    const picked=exact.length>=1?exact[0]:ofClient.length===1&&Number(command.amount)<=remaining(ofClient[0])+0.01?ofClient[0]:null
+    if(!picked){
+      if(!ofClient.length)return `Não achei cobrança em aberto de “${clean(command.subject_query,80)}”. Se foi um freela, mande “recebi ${Number(command.amount).toLocaleString('pt-BR')} do freela ${clean(command.subject_query,60)}”. Se for um cliente novo, cadastre a parcela em Financeiro → Receitas.`
+      if(ofClient.length===1)return `${ofClient[0].clients?.company_name} tem só ${brl(remaining(ofClient[0]))} em aberto (vence ${String(ofClient[0].due_date||'').slice(8,10)}/${String(ofClient[0].due_date||'').slice(5,7)}). Confira o valor e mande de novo.`
+      return `${ofClient[0].clients?.company_name} tem ${ofClient.length} parcelas em aberto:\n${ofClient.slice(0,6).map((item:any)=>`• ${brl(remaining(item))} (vence ${String(item.due_date||'').slice(8,10)}/${String(item.due_date||'').slice(5,7)})`).join('\n')}\nMande “recebi <valor de uma delas> da ${ofClient[0].clients?.company_name}”.`
+    }
+    const installment=picked,description=installment.clients?.company_name||clean(command.subject_query)
     const competence=installment.reference_month?new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${installment.reference_month}T12:00:00Z`)):null
-    const inserted=await admin.from('financial_command_confirmations').insert({organization_id:org,command_event_id:event.id,team_member_id:event.team_member_id,amount:command.amount,description,action_type:'receipt',payload:{installment_id:installment.id,competence}}).select('id').single();if(inserted.error)throw inserted.error
-    return{status:'confirmation_required',reply:`Encontrei ${description}${competence?` — ${competence.replace(/^./,(c)=>c.toUpperCase())}`:''} — ${brl(command.amount)}.\nConfirmar recebimento?`}
+    const inserted=await admin.from('financial_command_confirmations').insert({organization_id:org,command_event_id:event.id,team_member_id:event.team_member_id,amount:command.amount,description,action_type:'receipt',payload:{installment_id:installment.id,competence,cumulative_amount:Math.round((Number(installment.received_amount||0)+Number(command.amount))*100)/100,partial:Number(command.amount)<remaining(installment)-0.01}}).select('id').single();if(inserted.error)throw inserted.error
+    return{status:'confirmation_required',reply:`${Number(command.amount)<remaining(installment)-0.01?`Recebimento parcial (parcela de ${brl(remaining(installment))} em aberto).\n`:''}Encontrei ${description}${competence?` — ${competence.replace(/^./,(c)=>c.toUpperCase())}`:''} — ${brl(command.amount)}.\nConfirmar recebimento?`}
   }
   if(command.intent==='FINANCIAL_EXPENSE_REQUEST'){
     if(!Number.isFinite(command.amount)||command.amount<=0)return 'Qual foi o valor do gasto?'
-    const expenseScope=['household','private'].includes(command.financial_scope)?command.financial_scope:'business'
+    let expenseScope=['household','private'].includes(command.financial_scope)?command.financial_scope:'business'
+    // "mercado", "farmácia"… sugerem Casa; quem não vê a Casa lança na Mugô, como antes.
+    if(command.scope_inferred&&expenseScope!=='business'&&!(await canActorUseScope(admin,event,expenseScope)))expenseScope='business'
     if(expenseScope!=='business'&&!(await canActorUseScope(admin,event,expenseScope)))return `Seu perfil não pode lançar despesas ${scopeName(expenseScope)}.`
     if(!clean(command.category_name)&&!clean(command.description)){await saveAssistantSession(admin,event,{state:'awaiting_context',active_intent:'FINANCIAL_EXPENSE_REQUEST',context:{amount:command.amount,financial_scope:expenseScope},pending_action:'describe_expense',pending_entity_type:null,pending_entity_id:null});return `Com o que foram os ${brl(command.amount)}?`}
     const prior=await admin.from('financial_command_confirmations').select('id,amount,description,status').eq('organization_id',org).eq('team_member_id',event.team_member_id).eq('status','pending').gt('expires_at',new Date().toISOString()).maybeSingle()
     if(prior.error)throw prior.error
     if(prior.data)return{status:'confirmation_required',reply:`Já existe uma confirmação pendente: registrar ${brl(Number(prior.data.amount))} em ${prior.data.description}? Responda “sim” ou “não”.`}
-    const inserted=await admin.from('financial_command_confirmations').insert({organization_id:org,command_event_id:event.id,team_member_id:event.team_member_id,amount:command.amount,description:clean(command.description||command.category_name||'Despesa'),category_name:clean(command.category_name||'')||null,action_type:'expense',payload:{financial_scope:expenseScope}}).select('id').single()
+    const inserted=await admin.from('financial_command_confirmations').insert({organization_id:org,command_event_id:event.id,team_member_id:event.team_member_id,amount:command.amount,description:clean(command.description||command.category_name||'Despesa'),category_name:clean(command.category_name||'')||null,action_type:'expense',payload:{financial_scope:expenseScope,date:command.due_date&&command.due_date<=today()?command.due_date:today()}}).select('id').single()
     if(inserted.error)throw inserted.error
     await recordEvent(admin,event,'financial_confirmation_requested','Confirmação financeira solicitada',event.raw_text,{confirmation_id:inserted.data.id,amount:command.amount})
-    return{status:'confirmation_required',reply:`Registrar ${brl(command.amount)} em ${clean(command.category_name||command.description||'Despesa')} (${SCOPE_LABEL[expenseScope]})?`}
+    const spentOn=command.due_date&&command.due_date<today()?` em ${command.due_date.slice(8,10)}/${command.due_date.slice(5,7)}`:''
+    return{status:'confirmation_required',reply:`Registrar ${brl(command.amount)} em ${clean(command.category_name||command.description||'Despesa')} (${SCOPE_LABEL[expenseScope]})${spentOn}?${command.scope_inferred&&expenseScope==='household'?' Se for da Mugô, responda “não” e mande de novo com “mugô” no fim.':''}`}
   }
   if(['CONFIRM_FINANCIAL','CANCEL_FINANCIAL'].includes(command.intent)){
     const resolved=await admin.from('financial_command_confirmations').select('*').eq('organization_id',org).eq('resolution_command_event_id',event.id).maybeSingle()
@@ -910,7 +921,7 @@ async function execute(admin: any, event: any, command: any) {
     }
     if(pending.data.action_type==='receipt'){
       const installmentId=pending.data.payload?.installment_id;if(!installmentId)throw new Error('Confirmação sem parcela vinculada.')
-      const receipt=await admin.rpc('confirm_installment_receipt_internal',{p_installment_id:installmentId,p_amount:pending.data.amount,p_command_event_id:event.id});if(receipt.error)throw receipt.error
+      const receipt=await admin.rpc('confirm_installment_receipt_internal',{p_installment_id:installmentId,p_amount:Number(pending.data.payload?.cumulative_amount??pending.data.amount),p_command_event_id:event.id});if(receipt.error)throw receipt.error
       const confirmed=await admin.from('financial_command_confirmations').update({status:'confirmed',confirmed_at:new Date().toISOString(),resolution_command_event_id:event.id}).eq('id',pending.data.id).eq('status','pending');if(confirmed.error)throw confirmed.error
       await recordEvent(admin,event,'financial_receipt_confirmed','Recebimento confirmado',pending.data.description,{confirmation_id:pending.data.id,installment_id:installmentId,amount:pending.data.amount})
       event.entity_type='invoice_installments';event.entity_id=installmentId
@@ -942,12 +953,12 @@ async function execute(admin: any, event: any, command: any) {
     }
     let categoryId=null
     if(pending.data.category_name){const categories=await admin.from('expense_categories').select('id,name').eq('organization_id',org).eq('active',true);if(categories.error)throw categories.error;const needle=foldText(pending.data.category_name),match=(categories.data||[]).filter((item:any)=>foldText(item.name)===needle);categoryId=match.length===1?match[0].id:null}
-    const importKey=`whatsapp-expense-${pending.data.id}`
+    const importKey=`whatsapp-expense-${pending.data.id}`,expenseDate=/^\d{4}-\d{2}-\d{2}$/.test(String(pending.data.payload?.date||''))?pending.data.payload.date:today()
     let expense=await admin.from('expenses').select('id').eq('organization_id',org).eq('import_key',importKey).maybeSingle();if(expense.error)throw expense.error
     const confirmedScope=['household','private'].includes(pending.data.payload?.financial_scope)?pending.data.payload.financial_scope:'business',isBusiness=confirmedScope==='business'
     if(!isBusiness&&!(await canActorUseScope(admin,event,confirmedScope)))return `Seu perfil não pode lançar despesas ${scopeName(confirmedScope)}.`
-    if(!expense.data){expense=await admin.from('expenses').insert({organization_id:org,name:pending.data.description,category_id:categoryId,scope:isBusiness?'business':confirmedScope==='household'?'shared':'personal',area:isBusiness?'business':'household',financial_scope:confirmedScope,total_amount:pending.data.amount,business_percentage:isBusiness?100:0,recurrence_type:'once',start_date:today(),due_day:Number(today().slice(-2)),status:'pending',validated:false,created_by:event.team_member?.auth_profile_id||null,import_key:importKey,notes:'Registrada por comando interno com confirmação explícita.'}).select('id').single();if(expense.error)throw expense.error}
-    const installment=await admin.from('expense_installments').upsert({organization_id:org,expense_id:expense.data.id,reference_month:`${today().slice(0,7)}-01`,installment_number:1,due_date:today(),amount:pending.data.amount,business_amount:isBusiness?pending.data.amount:0,status:'pending',idempotency_key:importKey},{onConflict:'organization_id,expense_id,reference_month,installment_number',ignoreDuplicates:true});if(installment.error)throw installment.error
+    if(!expense.data){expense=await admin.from('expenses').insert({organization_id:org,name:pending.data.description,category_id:categoryId,scope:isBusiness?'business':confirmedScope==='household'?'shared':'personal',area:isBusiness?'business':'household',financial_scope:confirmedScope,total_amount:pending.data.amount,business_percentage:isBusiness?100:0,recurrence_type:'once',start_date:expenseDate,due_day:Number(expenseDate.slice(-2)),status:'pending',validated:false,created_by:event.team_member?.auth_profile_id||null,import_key:importKey,notes:'Registrada por comando interno com confirmação explícita.'}).select('id').single();if(expense.error)throw expense.error}
+    const installment=await admin.from('expense_installments').upsert({organization_id:org,expense_id:expense.data.id,reference_month:`${expenseDate.slice(0,7)}-01`,installment_number:1,due_date:expenseDate,amount:pending.data.amount,business_amount:isBusiness?pending.data.amount:0,status:'pending',idempotency_key:importKey},{onConflict:'organization_id,expense_id,reference_month,installment_number',ignoreDuplicates:true});if(installment.error)throw installment.error
     const confirmed=await admin.from('financial_command_confirmations').update({status:'confirmed',expense_id:expense.data.id,confirmed_at:new Date().toISOString(),resolution_command_event_id:event.id}).eq('id',pending.data.id).eq('status','pending');if(confirmed.error)throw confirmed.error
     await recordEvent(admin,event,'financial_expense_confirmed','Despesa confirmada',pending.data.description,{confirmation_id:pending.data.id,expense_id:expense.data.id,amount:pending.data.amount})
     event.entity_type='expenses';event.entity_id=expense.data.id
@@ -1060,6 +1071,13 @@ async function execute(admin: any, event: any, command: any) {
     if (rows.error) throw rows.error
     if (!rows.data?.length) return 'Ninguém está devendo no momento.'
     return `Hoje temos ${rows.data.length} cliente${rows.data.length===1?'':'s'} com valores em aberto.\n\n${rows.data.map((item: any) => `${item.clients?.company_name || 'Cliente'} — ${brl(Number(item.amount) - Number(item.received_amount || 0))} vencido`).join('\n')}\n\nQuer que eu abra as vencidas primeiro?`
+  }
+  if (command.intent === 'QUERY_PAYABLES_MONTH') {
+    const allowed=await allowedScopes(admin,event)
+    const wanted=command.financial_scope?allowed.filter((scope:string)=>scope===command.financial_scope):allowed
+    if(!wanted.length)return command.financial_scope?`Seu perfil não pode ver as despesas ${scopeName(command.financial_scope)}.`:'Seu perfil não tem acesso às despesas.'
+    const period=receivablePeriod({ monthName: command.month_name, relative: command.period_relative }, today())
+    return payablesReply(await payablesFor(admin,event,period,wanted),period,brl)
   }
   if (command.intent === 'QUERY_RECEIVABLES_MONTH') {
     const now = today(), period = receivablePeriod({ monthName: command.month_name, relative: command.period_relative }, now)
@@ -1468,8 +1486,8 @@ async function processEvent(admin: any, event: any) {
       || ['CONFIRM_FINANCIAL','CANCEL_FINANCIAL','SESSION_SELECTION_MULTI','BULK_COMPLETE_MINE','LIST_MINE','ACK_CONVERSATION','PROSPECT_DONE','PROSPECT_SKIP','PROSPECT_ACCEPTED','PROSPECT_REPLIED'].includes(command.intent)
       || command.intent==='COLLECTION_AMOUNT_EDIT'
       // Cofrinhos, cliente novo e gasto da casa têm parser próprio e sempre confirmam antes de gravar.
-      || (['GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','QUERY_RECEIVABLES_MONTH'].includes(command.intent)&&Number(command.confidence)>=.95)
-      || (command.intent==='FINANCIAL_EXPENSE_REQUEST'&&command.scope_explicit&&Number(command.amount)>0&&clean(command.description||command.category_name))
+      || (['GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','QUERY_RECEIVABLES_MONTH','QUERY_PAYABLES_MONTH'].includes(command.intent)&&Number(command.confidence)>=.95)
+      || (command.intent==='FINANCIAL_EXPENSE_REQUEST'&&Number(command.confidence)>=.95&&Number(command.amount)>0&&clean(command.description||command.category_name)&&!/\s(?:e|tamb[eé]m)\s+(?:trabalhei|cria|crie|coloca|registra|marca|anota|recebi|terminei|finalizei|gastei|gastamos|paguei|pagamos)\b/iu.test(cleanedRaw))
       // Tarefa única, com título e data entendidos pelo parser: vai direto (o handler sempre pede confirmação
       // antes de gravar). Pedidos com mais de uma ação ("... e coloca pra Julia ...") continuam com a IA.
       || (command.intent==='CREATE_TASK'&&clean(command.title)&&command.due_date&&Number(command.confidence)>=.95&&!(Array.isArray(command.items)&&command.items.length>1)&&!/\b(?:e|tamb[eé]m)\s+(?:cria|crie|coloca|bota|registra|marca|anota|lan[cç]a)\b/iu.test(cleanedRaw))
@@ -1630,10 +1648,23 @@ async function processEvent(admin: any, event: any) {
     }else{
       outcome=command.intent === 'UNKNOWN' ? CLARIFY_TEXT : await execute(admin, event, command)
     }
-    if(isGenericClarify(typeof outcome==='string'?outcome:outcome?.reply)&&event.message_type!=='document'&&event.message_type!=='image'){
+    // Também quando o parser não entendeu e a IA de comandos só devolveu pergunta/resposta para uma frase com cara de lançamento.
+    const looksLikeMoney=/\d/.test(cleanedRaw)&&/\b(gast|pag|receb|entrou|entrar|caiu|guard|poup|separ|apliq|invest|conta|boleto|fatura|pix|reais|r\$|mercado|luz|internet|aluguel|freela)/i.test(foldText(cleanedRaw))
+    const plannerOnlyTalked=command.intent==='UNKNOWN'&&secretaryPlan&&secretaryPlan.reply_mode!=='execute'&&(secretaryPlan.turn_relation||'new_request')==='new_request'&&looksLikeMoney
+    if((isGenericClarify(typeof outcome==='string'?outcome:outcome?.reply)||plannerOnlyTalked)&&event.message_type!=='document'&&event.message_type!=='image'){
       const answered=await crmAnswer(admin,event,conversationHistory.data||[]).catch((error:any)=>{console.log(JSON.stringify({event:'crm_answer_failed',message:clean(error?.message,200)}));return null})
-      if(answered){
-        outcome=answered;processingPath='crm_answer'
+      if(answered?.action){
+        // A IA entendeu um lançamento numa frase solta: vai pelo mesmo comando, que pede "sim" antes de gravar.
+        const action=answered.action,scope=action.scope==='casa'?'household':'business'
+        const actionCommand=action.type==='expense'?{intent:'FINANCIAL_EXPENSE_REQUEST',amount:action.amount,description:action.description,category_name:action.description,financial_scope:scope,scope_explicit:true,due_date:action.date,confidence:1}
+          :action.type==='receipt'?{intent:'FINANCIAL_RECEIPT_REQUEST',amount:action.amount,subject_query:action.client,confidence:1}
+          :action.type==='freelance'?{intent:'FREELANCE_INCOME_REQUEST',amount:action.amount,project_source:action.client||action.description||'Freela',confidence:1}
+          :{intent:'GOAL_CONTRIBUTION_REQUEST',amount:action.amount,goal_query:action.goal,financial_scope:scope,scope_explicit:Boolean(action.scope),confidence:1}
+        outcome=await execute(admin,event,actionCommand);processingPath='crm_answer_action'
+        event.result={...(event.result||{}),processing_path:processingPath,crm_action:action}
+        if(['SECRETARY_CLARIFICATION','SECRETARY_PLAN'].includes(event.session?.active_intent)&&event.session?.state==='awaiting_context')await clearAssistantSession(admin,event)
+      }else if(answered?.reply){
+        outcome=answered.reply;processingPath='crm_answer'
         event.result={...(event.result||{}),processing_path:processingPath}
         if(['SECRETARY_CLARIFICATION','SECRETARY_PLAN'].includes(event.session?.active_intent)&&event.session?.state==='awaiting_context')await clearAssistantSession(admin,event)
       }

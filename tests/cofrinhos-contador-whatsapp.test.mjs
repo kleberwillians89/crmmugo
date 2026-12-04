@@ -152,7 +152,7 @@ test('WhatsApp: quanto a Mugô tem para receber no mês', () => {
   assert.match(reply, /Atrasado de meses anteriores: R\$\s800,00/)
 })
 
-import { answerWithLlm, isGenericClarify, snapshotText, toTurns, answerSystem } from '../supabase/functions/_shared/crmAnswerCore.js'
+import { answerWithLlm, isGenericClarify, snapshotText, toTurns, answerSystem, sanitizeAction } from '../supabase/functions/_shared/crmAnswerCore.js'
 
 test('secretária conversa no lugar do "não entendi", com os dados do CRM', async () => {
   assert.ok(isGenericClarify('Você quer consultar seu dia, sua semana ou as tarefas de alguém da equipe?'))
@@ -173,11 +173,79 @@ test('secretária conversa no lugar do "não entendi", com os dados do CRM', asy
   assert.equal(turns.at(-1).role, 'user')
 
   let sent
-  const fetcher = async (url, init) => { sent = { url, body: JSON.parse(init.body), headers: init.headers }; return { ok: true, json: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Falta receber R$ 4.700,00 — sendo R$ 3.200,00 da Roove.' }] }) } }
-  const reply = await answerWithLlm({ anthropicKey: 'k', system: answerSystem({ memberName: 'Kleber Willians', todayIso: '2026-12-03' }), data, turns: [{ role: 'user', content: 'quanto falta receber?' }], fetcher })
-  assert.equal(sent.url, 'https://api.anthropic.com/v1/messages')
-  assert.equal(sent.body.model, 'claude-opus-5-5')
-  assert.match(sent.body.system[0].text, /Kleber/)
-  assert.equal(reply, 'Falta receber R$ 4.700,00, sendo R$ 3.200,00 da Roove.')
-  assert.equal(await answerWithLlm({ system: 's', data, turns: [{ role: 'user', content: 'x' }], fetcher }), null)
+  const reply = (payload) => async (url, init) => { sent = { url, body: JSON.parse(init.body) }; return { ok: true, json: async () => ({ output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(payload) }] }] }) } }
+  const noAction = { type: 'none', amount: null, description: null, client: null, goal: null, scope: null, date: null }
+  const answer = await answerWithLlm({ openaiKey: 'k', model: 'modelo-da-secretaria', system: answerSystem({ memberName: 'Kleber Willians', todayIso: '2026-12-03' }), data, turns: [{ role: 'user', content: 'quanto falta receber?' }], todayIso: '2026-12-03', fetcher: reply({ reply: 'Falta receber R$ 4.700,00 — sendo R$ 3.200,00 da Roove.', action: noAction }) })
+  assert.equal(sent.url, 'https://api.openai.com/v1/responses')
+  assert.equal(sent.body.model, 'modelo-da-secretaria')
+  assert.equal(sent.body.text.format.type, 'json_schema')
+  assert.match(sent.body.input[0].content, /Kleber/)
+  assert.match(sent.body.input[0].content, /<dados_do_crm>/)
+  assert.deepEqual(answer, { reply: 'Falta receber R$ 4.700,00, sendo R$ 3.200,00 da Roove.', action: null })
+
+  // Frase solta de gasto vira lançamento (que o worker manda para o comando com confirmação).
+  const spent = await answerWithLlm({ openaiKey: 'k', model: 'm', system: 's', data, turns: [{ role: 'user', content: 'a internet de casa veio 129,90 ontem' }], todayIso: '2026-12-03', fetcher: reply({ reply: '', action: { type: 'expense', amount: 129.9, description: 'Internet', client: null, goal: null, scope: 'casa', date: '2026-12-02' } }) })
+  assert.deepEqual(spent.action, { type: 'expense', amount: 129.9, description: 'Internet', client: null, goal: null, scope: 'casa', date: '2026-12-02' })
+  assert.equal(await answerWithLlm({ system: 's', data, turns: [{ role: 'user', content: 'x' }], fetcher: reply({}) }), null)
+})
+
+test('ação proposta pela IA só passa com valor e dados mínimos', () => {
+  assert.equal(sanitizeAction({ type: 'none', amount: 10 }), null)
+  assert.equal(sanitizeAction({ type: 'expense', amount: 0, description: 'X' }), null)
+  assert.equal(sanitizeAction({ type: 'expense', amount: 50, description: '' }), null)
+  assert.equal(sanitizeAction({ type: 'receipt', amount: 3200, client: '' }), null)
+  assert.equal(sanitizeAction({ type: 'receipt', amount: '3200', client: 'Roove' }).amount, 3200)
+  assert.equal(sanitizeAction({ type: 'expense', amount: 80, description: 'Mercado', date: '2026-12-09' }, '2026-12-03').date, null)
+  assert.equal(sanitizeAction({ type: 'reserve', amount: 500, scope: 'banco' }).scope, null)
+})
+
+import { payablesReply, summarizePayables } from '../supabase/functions/_shared/receivablesCore.js'
+
+test('WhatsApp: contas a pagar do mês e frases do dia a dia', () => {
+  for (const text of ['quanto tempos que pagar de contas no total', 'minhas despesas quanto é?', 'quanto falta pagar da casa', 'quanto gastamos esse mes', 'o que tenho pra pagar mês que vem']) assert.equal(parse(text).intent, 'QUERY_PAYABLES_MONTH', text)
+  assert.equal(parse('quanto falta pagar da casa').financial_scope, 'household')
+  assert.equal(parse('quanto a mugo vai receber esse mes?').intent, 'QUERY_RECEIVABLES_MONTH')
+  assert.equal(parse('quais despesas de novembro').intent, 'QUERY_EXPENSES')
+  assert.equal(parse('paguei 300 do aluguel casa').intent, 'FINANCIAL_EXPENSE_REQUEST')
+  const rows = [
+    { amount: 120, paid_amount: 0, status: 'pending', due_date: '2026-12-10', expenses: { name: 'Internet', financial_scope: 'household' } },
+    { amount: 40, paid_amount: 0, status: 'paid', due_date: '2026-12-01', expenses: { name: 'Canva', financial_scope: 'business' } },
+    { amount: 300, paid_amount: 100, status: 'partial', due_date: '2026-12-02', expenses: { name: 'Contador', financial_scope: 'business' } },
+    { amount: 90, paid_amount: 0, status: 'overdue', due_date: '2026-11-25', expenses: { name: 'Luz', financial_scope: 'household' } },
+    { amount: 999, paid_amount: 0, status: 'pending', due_date: '2026-12-05', expenses: { name: 'Apagada', financial_scope: 'business', deleted_at: '2026-12-01' } },
+    { amount: 50, paid_amount: 0, status: 'pending', due_date: '2026-12-05', expenses: { name: 'Privada', financial_scope: 'private' } },
+  ]
+  const summary = summarizePayables(rows, '2026-12', '2026-12-03', ['business', 'household'])
+  assert.deepEqual(Object.keys(summary).sort(), ['business', 'household'])
+  assert.equal(summary.business.total, 340)
+  assert.equal(summary.business.paid, 140)
+  assert.equal(summary.business.open, 200)
+  assert.equal(summary.business.lateThisMonth, 200)
+  assert.equal(summary.household.open, 120)
+  assert.equal(summary.household.overdueBefore, 90)
+  const reply = payablesReply(summary, '2026-12', brl)
+  assert.match(reply, /Dezembro\/2026 — falta pagar: R\$\s320,00/)
+  assert.match(reply, /• Internet — R\$\s120,00 \(10\/12\)/)
+  assert.match(payablesReply({}, '2026-12', brl), /Não há contas lançadas/)
+  const data = snapshotText({ payables: summary, payablesScopes: ['business', 'household'], failed: ['a receber'] })
+  assert.match(data, /CONTAS A PAGAR DA CASA no mês: total R\$\s120,00/)
+  assert.match(data, /NÃO CONSEGUI LER AGORA: a receber/)
+})
+
+test('WhatsApp: "hoje gastamos 200 reais em mercado" vira gasto da casa', () => {
+  const market = parse('hoje gastamos 200 reais em mercado')
+  assert.equal(market.intent, 'FINANCIAL_EXPENSE_REQUEST')
+  assert.equal(market.amount, 200)
+  assert.equal(market.category_name, 'mercado')
+  assert.equal(market.financial_scope, 'household')
+  assert.equal(market.scope_inferred, true)
+  assert.equal(market.due_date, '2026-12-03')
+  const light = parse('ontem paguei 150 de luz')
+  assert.equal(light.category_name, 'luz')
+  assert.equal(light.financial_scope, 'business')
+  assert.equal(light.due_date, '2026-12-02')
+  assert.equal(parse('hoje paguei o contador 300').category_name, 'contador')
+  assert.equal(parse('gastei 80 no mercado mugo').financial_scope, 'business')
+  assert.equal(parse('compramos 59,90 de ração').financial_scope, 'household')
+  assert.equal(parse('Gastei 106 reais em tráfego').financial_scope, 'business')
 })
