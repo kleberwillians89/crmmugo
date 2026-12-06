@@ -9,6 +9,9 @@ import {updateStatus as updateProposalStatus} from '../services/data/proposalsRe
 
 const labels={new_lead:'Novo lead',in_service:'Em atendimento',qualifying:'Qualificando',qualified:'Qualificado',meeting:'Reunião',proposal:'Proposta',negotiation:'Negociação',won:'Fechado',lost:'Perdido'}
 const temperatureLabels={cold:'Frio',warm:'Morno',hot:'Quente'}
+// Origem do lead em português (antes aparecia o código, ex.: "WHATSAPP_ORGANIC").
+const SOURCE_LABELS={whatsapp_organic:'WhatsApp',whatsapp:'WhatsApp',whatsapp_interno:'WhatsApp interno',whatsapp_ads:'Anúncio WhatsApp',meta_ads:'Anúncio Meta',instagram:'Instagram',linkedin:'LinkedIn',site:'Site',website:'Site',email:'E-mail',referral:'Indicação',indicacao:'Indicação',prospecting:'Prospecção',prospect:'Prospecção',manual:'Manual',event:'Evento'}
+const sourceLabel=(source)=>{if(!source)return 'Origem não informada';const key=String(source).toLowerCase();return SOURCE_LABELS[key]||key.replace(/[_-]+/g,' ').replace(/^./,(c)=>c.toUpperCase())}
 const money=value=>value==null?'Não informado':new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(value))
 const dateTime=value=>value?new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(new Date(value)):'Não informado'
 const yesNo=value=>value===true?'Sim':value===false?'Não':'Não informado'
@@ -55,7 +58,7 @@ export function CommercialPage({onNavigate}){
         <div>{items.filter(item=>item.stage===stage).map(item=>{
           const q=item.commercial_qualifications?.[0]||{}
           return <article className="commercial-card" key={item.id} role="button" tabIndex="0" onClick={()=>setSelected(item)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setSelected(item)}}}>
-            <div className="commercial-card-heading"><small>{item.source||'Origem não informada'}</small><span className={`temperature ${item.temperature||'cold'}`}>{temperatureLabels[item.temperature]||'Frio'}</span></div>
+            <div className="commercial-card-heading"><small>{sourceLabel(item.source)}</small><span className={`temperature ${item.temperature||'cold'}`}>{temperatureLabels[item.temperature]||'Frio'}</span></div>
             <h3>{item.clients?.company_name||item.name}</h3>
             <p>{item.clients?.contact_name||'Contato não informado'} · {(item.service_interests||[]).join(' + ')||'Interesse em descoberta'}</p>
             <p className="commercial-card-summary">{item.conversation_summary||item.main_problem||'Aguardando resumo da conversa.'}</p>

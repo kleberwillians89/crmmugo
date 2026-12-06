@@ -12,7 +12,7 @@ import {useAuth} from '../contexts/AuthContext'
 const money=(value)=>Number(value||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 const FIRST_FINANCIAL_PERIOD='2026-10'
 function useFinancialHub(){const [data,setData]=useState({receivables:[],payables:[],pipeline:[],debts:[],freelance:[],goals:[],budgets:[],plans:[],closings:[],settings:{financial_start_date:'2026-10-01'},loading:true,error:''});const load=()=>Promise.all([listInstallments(),listExpenseInstallments(),listFinancialPipelineProjection(),listFinancialHubRecords()]).then(([receivables,payables,pipeline,hub])=>setData({...hub,receivables,payables,pipeline,loading:false,error:''})).catch((cause)=>setData((current)=>({...current,loading:false,error:cause.message})));useEffect(()=>{load()},[]);return{...data,reload:load}}
-function Metrics({items}){return <section className="v2-metrics">{items.map(([label,value,tone])=><article className={`v2-metric ${tone||''}`} key={label}><span>{label}</span><strong>{typeof value==='string'?value:money(value)}</strong></article>)}</section>}
+function Metrics({items}){return <section className="v2-metrics">{items.map(([label,value,tone])=><article className={`v2-metric ${tone||''}`} key={label}><span>{label}</span><strong className={typeof value==='string'?'is-empty-value':''}>{typeof value==='string'?value:money(value)}</strong></article>)}</section>}
 
 function MonthlyCashForecast({data, period, contractRevenue, showHousehold}) {
   const plans = data.plans.filter((row) => row.competence?.slice(0, 7) === period)

@@ -1,0 +1,147 @@
+/*
+ * Acabamento do layout (dez/2026). Importado depois do theme-mugo.css.
+ * Objetivo: o mesmo topo, as mesmas abas e os mesmos campos em todas as telas.
+ */
+
+/* ---------- Topo: busca + alertas numa linha, igual em todas as telas ---------- */
+.app-shell .app-topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; margin: 0 0 14px; }
+.app-shell .app-topbar.compact { justify-content: flex-end; min-height: 0; margin-bottom: 8px; }
+.app-shell .app-topbar .global-search { flex: 1 1 auto; max-width: 440px; margin: 0; }
+.app-shell .app-topbar .pulse-bell { position: static; flex: 0 0 auto; top: auto; right: auto; padding: 7px 10px; }
+.app-shell .pulse-bell i.medium { background: #fff4e5; color: var(--warning); }
+.app-shell .pulse-bell i.informational { background: var(--surface-muted); color: var(--text-muted); }
+
+/* ---------- Abas da área ---------- */
+.app-shell .section-tabs { align-items: center; margin: 0 0 22px; }
+.app-shell .content-container > .section-tabs + .financial-layout > .section-tabs { margin-top: 0; }
+.app-shell .tabs-more { position: relative; flex: 0 0 auto; display: flex; }
+.app-shell .section-tabs .tabs-more-trigger { display: inline-flex; align-items: center; gap: 4px; }
+.app-shell .section-tabs .tabs-more-trigger svg { color: var(--text-muted); }
+.app-shell .tabs-more-menu {
+  position: fixed; z-index: 80; min-width: 220px; max-height: 60vh; overflow: auto;
+  padding: 6px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-float);
+  display: grid; gap: 2px;
+}
+.app-shell .section-tabs .tabs-more-menu button,
+.app-shell .tabs-more-menu button {
+  width: 100%; margin: 0; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--text-secondary); font-size: 14px; font-weight: 500; text-align: left; white-space: nowrap;
+}
+.app-shell .tabs-more-menu button:hover,
+.app-shell .tabs-more-menu button:focus-visible { background: var(--surface-muted); color: var(--text-primary); }
+.app-shell .section-tabs .tabs-more-menu button.active { background: var(--surface-muted); color: var(--text-primary); border-bottom: 0; }
+
+/* ---------- Campos: selects e inputs com a mesma cara do resto ---------- */
+.app-shell select {
+  -webkit-appearance: none; appearance: none;
+  min-height: 36px; height: auto; padding: 7px 34px 7px 11px;
+  border: 1px solid var(--border-strong); border-radius: 8px; background-color: var(--surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238a8478' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 11px center; background-size: 14px;
+  color: var(--text-primary); font-size: 14px; line-height: 1.3; cursor: pointer;
+}
+.app-shell select:hover { border-color: var(--text-muted); }
+.app-shell select:focus, .app-shell select:focus-visible { border-color: var(--text-primary); box-shadow: 0 0 0 3px rgba(25, 23, 20, 0.08); outline: none; }
+.app-shell input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+.app-shell textarea { border-color: var(--border-strong); border-radius: 8px; font-size: 14px; }
+.app-shell input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']) { min-height: 36px; }
+.app-shell .global-search input { min-height: 32px; border: 0; }
+.app-shell label { color: var(--text-secondary); }
+
+/* ---------- Títulos das páginas ---------- */
+.app-shell .page-header { margin-bottom: 20px; align-items: flex-end; }
+.app-shell .page-header h1 { font-size: clamp(24px, 2.2vw, 30px); line-height: 1.1; }
+.app-shell .page-header p { max-width: 70ch; color: var(--text-muted); font-size: 14px; }
+
+/* ---------- Cards de número: valor vazio não grita ---------- */
+.app-shell .is-empty-value,
+.app-shell .metric-value-empty { color: var(--text-muted) !important; font-size: 16px !important; font-weight: 500 !important; letter-spacing: 0 !important; }
+
+/* ---------- Botões ---------- */
+.app-shell .button.ghost { border: 1px solid transparent; background: transparent; color: var(--text-secondary); }
+.app-shell .button.ghost:hover:not(:disabled) { background: var(--surface-muted); color: var(--text-primary); }
+
+/* ---------- Funil: cards legíveis ---------- */
+.app-shell .commercial-card-heading small { color: var(--text-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
+.app-shell .commercial-card-heading .temperature { font-size: 11px; }
+
+@media (max-width: 720px) {
+  .app-shell .app-topbar { margin-bottom: 10px; }
+  .app-shell .app-topbar .global-search { max-width: none; }
+  .app-shell .page-header { align-items: flex-start; }
+}
+
+/* ---------- Nada flutuando por cima do conteúdo ---------- */
+/* Selo de versão saiu do canto da tela (ficava por cima das listas); continua no title do menu. */
+.version-badge { display: none !important; }
+/* Espaço no fim da página para o botão "Pergunte à Mugô" não cobrir a última linha. */
+.app-shell .main-content { padding-bottom: 104px; }
+.app-shell .assistant-trigger { box-shadow: 0 6px 20px rgba(25, 23, 20, 0.18); }
+
+/* ---------- Receitas: cards sóbrios (sem faixa colorida, sem caixa dentro de caixa) ---------- */
+.app-shell .revenue-distribution-grid article { border: 1px solid var(--border-subtle); border-top: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface); }
+.app-shell .revenue-distribution-grid article.reserve::before,
+.app-shell .revenue-distribution-grid article.available::before,
+.app-shell .revenue-distribution-grid article.person::before,
+.app-shell .revenue-distribution-grid article::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #176171; vertical-align: middle; position: absolute; top: 22px; left: 17px; }
+.app-shell .revenue-distribution-grid article.reserve::before { background: #b48a32; }
+.app-shell .revenue-distribution-grid article.available::before { background: #4a8d6c; }
+.app-shell .revenue-distribution-grid article.person::before { background: #344b58; }
+.app-shell .revenue-distribution-grid article > span:first-of-type { padding-left: 14px; }
+.app-shell .revenue-origin-card { background: var(--surface); border: 1px solid var(--border-subtle); box-shadow: none; }
+.app-shell .revenue-origin-card article,
+.app-shell .revenue-origin-card .v2-metric { background: var(--surface-muted); border: 0; box-shadow: none; }
+
+/* ---------- Cards de número em geral: menos sombra, mesma borda ---------- */
+.app-shell .v2-metric { min-height: 0; padding: 16px 18px; border: 1px solid var(--border-subtle); border-radius: 10px; box-shadow: none; }
+.app-shell .v2-metric strong { font-size: clamp(20px, 1.8vw, 26px); }
+
+/* ---------- Status em etiqueta ---------- */
+.app-shell .status-chip { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px; background: var(--surface-muted); color: var(--text-secondary); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.app-shell .status-chip.paid { background: #eaf5ee; color: var(--success); }
+.app-shell .status-chip.overdue { background: var(--mugo-red-soft); color: var(--danger); }
+.app-shell .status-chip.partial { background: #fff4e5; color: var(--warning); }
+
+/* ---------- Busca com ícone: ícone e campo na mesma linha (antes o ícone ficava em cima) ---------- */
+.app-shell label:has(> svg:first-child + input) {
+  display: flex; flex-direction: row; align-items: center; gap: 8px;
+  min-height: 38px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface);
+  color: var(--text-muted);
+}
+.app-shell label:has(> svg:first-child + input):focus-within { border-color: var(--text-primary); box-shadow: 0 0 0 3px rgba(25, 23, 20, 0.08); }
+.app-shell label:has(> svg:first-child + input) > svg { flex: 0 0 auto; }
+.app-shell label:has(> svg:first-child + input) > input { flex: 1 1 auto; min-width: 0; min-height: 34px !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: transparent; }
+.app-shell .client-list-toolbar { align-items: center; }
+
+/* ---------- Contratos: título igual às outras telas e números numa linha só ---------- */
+.app-shell .premium-contract-hub > .page-header { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.app-shell .contract-portfolio-grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.app-shell .contract-portfolio-grid > * { min-height: 0; padding: 14px 16px; }
+
+/* ---------- Hoje: "Gastos do dia" compacto (4 colunas na largura, altura do conteúdo) ---------- */
+.app-shell .daily-payables { display: grid; gap: 12px; }
+.app-shell .daily-payables-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.app-shell .daily-payables-head h2 { margin: 0; font-size: 16px; }
+.app-shell .daily-payables .today-filters { margin: 0; }
+.app-shell .daily-payables .commercial-kanban { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; overflow: visible; padding: 0; }
+.app-shell .daily-payables .commercial-column { min-width: 0; width: auto; min-height: 0; height: auto; padding: 12px; border-radius: 10px; }
+.app-shell .daily-payables .commercial-column > div { min-height: 0; display: grid; gap: 8px; }
+.app-shell .daily-payables .commercial-column > div > strong { font-size: 18px; }
+.app-shell .daily-payables .commercial-column > div > p { margin: 0; color: var(--text-muted); font-size: 13px; }
+.app-shell .daily-payables .operation-task { padding: 10px 12px; }
+@media (max-width: 900px) { .app-shell .daily-payables .commercial-kanban { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- Celular ---------- */
+@media (max-width: 720px) {
+  /* Botão da IA vira só o ícone, para não cobrir a lista. */
+  .app-shell .assistant-trigger { width: 48px; height: 48px; padding: 0; justify-content: center; font-size: 0; gap: 0; border-radius: 50%; }
+  .app-shell .assistant-trigger svg { width: 20px; height: 20px; }
+  /* Números em 2 colunas em vez de um card por tela. */
+  .app-shell .revenue-distribution-grid,
+  .app-shell .v2-metrics,
+  .app-shell .contract-portfolio-grid,
+  .app-shell .reserves-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-shell .revenue-distribution-grid article { padding: 14px; }
+  .app-shell .revenue-distribution-grid strong,
+  .app-shell .v2-metric strong { font-size: 18px; }
+}
