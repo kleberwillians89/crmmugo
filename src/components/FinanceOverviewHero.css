@@ -1,0 +1,38 @@
+/* Layout financeiro no estilo do Raio-X (Visão geral e demais telas do Financeiro). */
+.fin-stack { display: grid; gap: 16px; margin-bottom: 16px; }
+.fin-card { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 20px; box-shadow: var(--shadow-card); display: grid; gap: 12px; }
+.fin-card h2 { margin: 0; font-size: 16px; }
+.fin-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.fin-card-head b { font-variant-numeric: tabular-nums; }
+.fin-muted { color: var(--text-muted); font-size: 13px; margin: 0; }
+.fin-result { display: inline-flex; align-items: center; gap: 6px; font-size: 32px; font-variant-numeric: tabular-nums; }
+.fin-result.neg { color: var(--danger); }
+.fin-result.pos { color: var(--success); }
+.fin-equation { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.fin-equation > div { display: grid; gap: 2px; padding: 10px 14px; border-radius: 10px; background: var(--surface-muted); min-width: 130px; }
+.fin-equation span { font-size: 12px; color: var(--text-muted); }
+.fin-equation b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.fin-equation i { font-style: normal; color: var(--text-muted); font-size: 18px; }
+.fin-progress-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.fin-progress-row > div { display: grid; gap: 4px; font-size: 13px; color: var(--text-secondary); }
+.fin-progress-row b { font-size: 18px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.fin-progress-row b small { font-size: 13px; font-weight: 400; color: var(--text-muted); }
+.fin-bar { height: 8px; background: var(--surface-muted); border-radius: 0 4px 4px 0; }
+.fin-bar span { display: block; height: 100%; background: var(--success); border-radius: 0 4px 4px 0; }
+.fin-links { display: flex; gap: 16px; }
+.fin-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.fin-bars li { display: grid; grid-template-columns: minmax(150px, 1.3fr) 2fr 100px; gap: 12px; align-items: center; font-size: 14px; }
+.fin-bars-track { height: 10px; background: var(--surface-muted); border-radius: 0 4px 4px 0; }
+.fin-bars-track span { display: block; height: 100%; background: var(--text-secondary); border-radius: 0 4px 4px 0; }
+.fin-bars-value { text-align: right; font-variant-numeric: tabular-nums; }
+.financial-hub > details { margin-top: 8px; }
+.financial-hub > details > summary { cursor: pointer; font-weight: 600; color: var(--text-secondary); padding: 10px 0; }
+@media (max-width: 720px) {
+  .fin-progress-row { grid-template-columns: 1fr; }
+  .fin-bars li { grid-template-columns: 1fr 90px; }
+  .fin-bars-track { grid-column: 1 / -1; order: 3; }
+}
+.fin-links .link-button { background: none; border: 0; padding: 0; color: var(--text-secondary); font-size: 13px; text-decoration: underline; cursor: pointer; }
+.financial-hub .today-filters { display: inline-flex; gap: 4px; background: var(--surface-muted); padding: 3px; border-radius: 99px; margin-bottom: 16px; }
+.financial-hub .today-filters button { border: 0; background: transparent; padding: 5px 16px; border-radius: 99px; font-size: 13px; cursor: pointer; color: var(--text-secondary); }
+.financial-hub .today-filters button.active { background: var(--surface); color: var(--text-primary); font-weight: 600; box-shadow: var(--shadow-card); }
