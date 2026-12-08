@@ -8,6 +8,7 @@ import { getLatestXRay, saveXRay } from '../services/data/financialXRayRepositor
 import { changeExpenseInstallmentStatus, createExpense, editExpenseInstallment, listExpenseInstallments, markExpensePaid, renameExpense } from '../services/data/expensesRepository'
 import { expenseOperations, expenseValues, linkForecast, snapshotWithoutLinks } from '../lib/xrayExpenseLink'
 import { isoInSaoPaulo } from '../lib/operationalCalendar'
+import { listInstallments } from '../services/data/financeRepository'
 import { FinancialStatementImport } from './FinancialStatementImport'
 import { FinancialXRayChecklist } from './FinancialXRayChecklist'
 import './FinancialXRayPage.css'
@@ -15,6 +16,18 @@ import './FinancialXRayPage.css'
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 const dateBr = (value) => (value ? new Date(value).toLocaleDateString('pt-BR') : '')
 const AVERAGE_MONTHS = ['2026-09', '2026-10', '2026-11']
+const OPEN_RECEIVABLE = (row) => !['cancelled', 'refunded', 'failed', 'draft'].includes(row.status)
+
+// Entradas de um mês previsto vêm de Receitas (parcelas do CRM), agrupadas por cliente.
+function receivablesByClient(receivables, month) {
+  const totals = new Map()
+  receivables.filter((row) => String(row.due_date || '').startsWith(month) && OPEN_RECEIVABLE(row)).forEach((row) => {
+    const name = row.clients?.trade_name || row.clients?.company_name || row.description || 'Sem cliente'
+    const value = Number(row.actual_brl_amount ?? row.projected_brl_amount ?? row.amount) || 0
+    totals.set(name, (totals.get(name) || 0) + value)
+  })
+  return [...totals].map(([label, value]) => ({ label, value: Math.round(value * 100) / 100 })).filter((row) => row.value > 0).sort((a, b) => b.value - a.value)
+}
 const TABS = [
   ['summary', 'Resumo'],
   ['forecast', 'Próximos 3 meses'],
@@ -59,7 +72,8 @@ export function FinancialXRayPage() {
   const [notice, setNotice] = useState('')
   const [tab, setTab] = useState('summary')
   const [showWhy, setShowWhy] = useState(false)
-  const [period, setPeriod] = useState('avg')
+  const [chosenPeriod, setPeriod] = useState(() => isoInSaoPaulo().slice(0, 7))
+  const [receivables, setReceivables] = useState(null)
   const [editMonth, setEditMonth] = useState('')
   const input = useRef(null)
 
@@ -74,14 +88,25 @@ export function FinancialXRayPage() {
       })
       .catch((cause) => { if (active) { setError(cause.message); setStatus('ready') } })
     listExpenseInstallments().then((rows) => { if (active) setInstallments(rows) }).catch(() => {})
+    listInstallments().then((rows) => { if (active) setReceivables(rows) }).catch(() => {})
     return () => { active = false }
   }, [])
+
+  // Abre no mês atual; se ele não existe na previsão nem nos extratos, cai no histórico.
+  const period = data && chosenPeriod !== 'avg' && !data.months.includes(chosenPeriod) && !data.forecast?.months?.includes(chosenPeriod) ? 'avg' : chosenPeriod
 
   const periodMonths = useMemo(() => (period === 'avg' ? AVERAGE_MONTHS : [period]), [period])
   const view = useMemo(() => {
     if (!data) return null
     const totals = monthlyTotals(data)
     const planned = period !== 'avg' && !data.months.includes(period) ? forecastMonthView(data.forecast, period) : null
+    if (planned && receivables) {
+      const clients = receivablesByClient(receivables, period)
+      planned.why = { ...planned.why, clients }
+      planned.clients = clients.map((row) => ({ client: row.label, total: row.value, months: 1, active: true }))
+      planned.average = { ...planned.average, revenue: Math.round(clients.reduce((total, row) => total + row.value, 0) * 100) / 100 }
+      planned.average.balance = Math.round((planned.average.revenue - planned.average.mugo - planned.average.personal) * 100) / 100
+    }
     if (planned) {
       return { totals, planned: true, average: planned.average, why: planned.why, forecast: forecastTotals(data.forecast), categories: planned.categories, alerts: [], clients: planned.clients, assumptions: forecastAssumptions(data.forecast) }
     }
@@ -94,7 +119,7 @@ export function FinancialXRayPage() {
       clients: clientSummary(data, period === 'avg' ? data.months : periodMonths),
       assumptions: forecastAssumptions(data.forecast),
     }
-  }, [data, period, periodMonths])
+  }, [data, period, periodMonths, receivables])
 
   async function persist(next, message = 'Alterações salvas.') {
     if (!next.forecast?.linked) {
@@ -168,7 +193,7 @@ export function FinancialXRayPage() {
               <label className="xray-period">
                 <span>Mês</span>
                 <select value={period} onChange={(event) => { setPeriod(event.target.value); setShowWhy(false) }}>
-                  <option value="avg">Média set–nov</option>
+                  <option value="avg">Histórico dos extratos (média set–nov)</option>
                   {allMonths.map((month) => <option key={month} value={month}>{periodName(month)}{data.months.includes(month) ? '' : ' (previsão)'}</option>)}
                 </select>
               </label>
@@ -179,7 +204,7 @@ export function FinancialXRayPage() {
           {tab === 'summary' && (
             <div className="xray-stack">
               <section className="xray-card xray-hero">
-                <p className="xray-muted">{period === 'avg' ? 'Hoje, em um mês normal (média de set a nov)' : isPlanned ? `Previsto para ${periodName(period)}` : `Em ${periodName(period)}`}</p>
+                <p className="xray-muted">{period === 'avg' ? 'Histórico dos extratos: média de set a nov' : isPlanned ? `Previsto para ${periodName(period)} · entra = Receitas, sai = Despesas` : `Em ${periodName(period)}`}</p>
                 <Result value={view.average.balance} big />
                 <div className="xray-equation">
                   <div><span>Entra</span><b>{money(view.average.revenue + view.average.family)}</b></div>
