@@ -147,3 +147,4 @@
 .xray-period select { font: inherit; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--text-primary); text-transform: capitalize; }
 .xray-period-note { margin: -4px 0 0; font-size: 13px; color: var(--warning); }
 .xray-period > span { color: var(--text-secondary) !important; }
+.xray-history .planned { background: #fdf8f0; }

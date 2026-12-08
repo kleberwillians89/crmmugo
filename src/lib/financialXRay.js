@@ -146,3 +146,22 @@ export function explainAverage(data, months) {
   const pick = (side) => categories.filter((row) => row.side === side).map((row) => ({ label: row.category.charAt(0).toUpperCase() + row.category.slice(1), value: row.average }))
   return { clients, family: round(family), mugo: pick('mugo'), house: pick('house'), partners: pick('partners') }
 }
+
+// Mês que só existe na previsão (ex.: dez, jan, fev): monta a mesma visão do Resumo com os valores previstos.
+export function forecastMonthView(forecast, month) {
+  const index = forecast.months.indexOf(month)
+  if (index < 0) return null
+  const lines = (key) => (forecast[key] || []).map((line) => ({ label: line.name, value: round(Number(line.values[index]) || 0) })).filter((row) => row.value > 0).sort((a, b) => b.value - a.value)
+  const clients = lines('revenue')
+  const mugo = lines('mugoCosts')
+  const house = lines('personalCosts')
+  const total = (rows) => round(sum(rows.map((row) => row.value)))
+  const average = { revenue: total(clients), family: 0, mugo: total(mugo), personal: total(house), partners: 0 }
+  average.balance = round(average.revenue - average.mugo - average.personal)
+  return {
+    average,
+    why: { clients, family: 0, mugo, house, partners: [] },
+    categories: [...mugo.map((row) => ({ category: row.label, side: 'mugo', average: row.value })), ...house.map((row) => ({ category: row.label, side: 'house', average: row.value }))],
+    clients: clients.map((row) => ({ client: row.label, total: row.value, months: 1, active: true })),
+  }
+}

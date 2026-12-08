@@ -86,3 +86,13 @@ test('filtro de mês: um mês só ou a média', async () => {
   assert.deepEqual(lib.clientSummary({ ...sample, forecast: { revenue: [] } }, ['2026-09']).map((row) => [row.client, row.total]), [['A', 1000], ['B', 500]])
   assert.deepEqual(lib.categoryAverages(sample, ['2026-10']).map((row) => [row.category, row.average]), [['Sócio', 1000], ['Salário', 300], ['Mercado', 200]])
 })
+
+test('mês só da previsão vira uma visão igual à do Resumo', async () => {
+  const { forecastMonthView } = await import('../src/lib/financialXRay.js')
+  const forecast = { months: ['2026-12', '2027-01'], revenue: [{ name: 'A', values: [3000, 0] }, { name: 'B', values: [1000, 500] }], mugoCosts: [{ name: 'Kaio', values: [1000, 1000] }], personalCosts: [{ name: 'Aluguel', values: [2000, 1500] }] }
+  const dez = forecastMonthView(forecast, '2026-12')
+  assert.deepEqual([dez.average.revenue, dez.average.mugo, dez.average.personal, dez.average.balance], [4000, 1000, 2000, 1000])
+  assert.deepEqual(dez.clients.map((row) => row.client), ['A', 'B'])
+  assert.deepEqual(forecastMonthView(forecast, '2027-01').why.clients.map((row) => row.label), ['B'])
+  assert.equal(forecastMonthView(forecast, '2026-11'), null)
+})
