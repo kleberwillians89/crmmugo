@@ -59,6 +59,7 @@ function Column({ title, sign, total, rows }) {
   return (
     <div className="xray-why-col">
       <header><span>{sign} {title}</span><b>{money(total)}</b></header>
+      {rows.length === 0 && <p className="xray-muted">Nada neste período.</p>}
       <ul>{rows.map((row) => <li key={row.label}><span>{row.label}</span><span className="num">{money(row.value)}</span></li>)}</ul>
     </div>
   )
@@ -74,7 +75,7 @@ export function WhyBreakdown({ data, months, average }) {
   }
   return (
     <div className="xray-why">
-      <p className="xray-muted">Média de cada mês de set a nov, os únicos meses com as três contas. Cada valor é o que realmente passou pelos extratos.</p>
+      <p className="xray-muted">{months.length > 1 ? 'Média de cada mês de set a nov, os únicos meses com as três contas.' : 'Total do mês escolhido.'} Cada valor é o que realmente passou pelos extratos.</p>
       <div className="xray-why-grid">
         <Column title="Entra" sign="+" total={average.revenue + average.family} rows={[...why.clients, ...(why.family ? [{ label: 'Ajuda da família', value: why.family }] : [])]} />
         <Column title="Paga: Mugô" sign="−" total={average.mugo} rows={why.mugo} />

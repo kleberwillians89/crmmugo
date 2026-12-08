@@ -51,6 +51,7 @@ export function FinancialXRayPage() {
   const [notice, setNotice] = useState('')
   const [tab, setTab] = useState('summary')
   const [showWhy, setShowWhy] = useState(false)
+  const [period, setPeriod] = useState('avg')
   const [editMonth, setEditMonth] = useState('')
   const input = useRef(null)
 
@@ -67,19 +68,20 @@ export function FinancialXRayPage() {
     return () => { active = false }
   }, [])
 
+  const periodMonths = useMemo(() => (period === 'avg' ? AVERAGE_MONTHS : [period]), [period])
   const view = useMemo(() => {
     if (!data) return null
     const totals = monthlyTotals(data)
     return {
       totals,
-      average: averageOf(totals, AVERAGE_MONTHS),
+      average: averageOf(totals, periodMonths) || averageOf(totals, AVERAGE_MONTHS),
       forecast: forecastTotals(data.forecast),
-      categories: categoryAverages(data, AVERAGE_MONTHS),
+      categories: categoryAverages(data, periodMonths),
       alerts: overBudget(data),
-      clients: clientSummary(data),
+      clients: clientSummary(data, period === 'avg' ? data.months : periodMonths),
       assumptions: forecastAssumptions(data.forecast),
     }
-  }, [data])
+  }, [data, period, periodMonths])
 
   async function persist(next, message = 'Alterações salvas.') {
     await saveXRay(next)
@@ -102,6 +104,9 @@ export function FinancialXRayPage() {
   }
 
   const label = (month) => data?.monthLabels?.[month] || month
+  const periodName = (month) => `${label(month)}/${month.slice(2, 4)}`
+  const periodText = period === 'avg' ? 'Média por mês, de set a nov.' : `Total de ${periodName(period)}.`
+  const periodNote = period < '2026-09' ? 'Neste mês só existe o extrato da conta PJ, então os gastos da casa aparecem menores do que foram.' : period > '2026-11' ? 'Mês ainda em andamento ou com extratos incompletos.' : ''
   const actions = status === 'ready' && (
     <>
       <input ref={input} type="file" accept=".json,application/json" hidden onChange={onFile} />
@@ -122,14 +127,26 @@ export function FinancialXRayPage() {
 
       {view && (
         <>
-          <nav className="xray-tabs" role="tablist" aria-label="Partes do Raio-X">
-            {TABS.map(([id, text]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{text}</button>)}
-          </nav>
+          <div className="xray-toolbar">
+            <nav className="xray-tabs" role="tablist" aria-label="Partes do Raio-X">
+              {TABS.map(([id, text]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{text}</button>)}
+            </nav>
+            {['summary', 'expenses', 'clients'].includes(tab) && (
+              <label className="xray-period">
+                <span>Mês</span>
+                <select value={period} onChange={(event) => { setPeriod(event.target.value); setShowWhy(false) }}>
+                  <option value="avg">Média set–nov</option>
+                  {[...data.months].reverse().map((month) => <option key={month} value={month}>{periodName(month)}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+          {period !== 'avg' && periodNote && ['summary', 'expenses', 'clients'].includes(tab) && <p className="xray-period-note">{periodNote}</p>}
 
           {tab === 'summary' && (
             <div className="xray-stack">
               <section className="xray-card xray-hero">
-                <p className="xray-muted">Hoje, em um mês normal (média de set a nov)</p>
+                <p className="xray-muted">{period === 'avg' ? 'Hoje, em um mês normal (média de set a nov)' : `Em ${periodName(period)}`}</p>
                 <Result value={view.average.balance} big />
                 <div className="xray-equation">
                   <div><span>Entra</span><b>{money(view.average.revenue + view.average.family)}</b></div>
@@ -141,7 +158,7 @@ export function FinancialXRayPage() {
                   <div><span>Paga: Danilo</span><b>{money(view.average.partners)}</b></div>
                 </div>
                 <button className="link-button xray-why-toggle" aria-expanded={showWhy} onClick={() => setShowWhy(!showWhy)}>{showWhy ? 'Esconder a conta' : 'De onde vem esse valor? Ver a conta item por item'}</button>
-                {showWhy && <WhyBreakdown data={data} months={AVERAGE_MONTHS} average={view.average} />}
+                {showWhy && <WhyBreakdown data={data} months={periodMonths} average={view.average} />}
               </section>
 
               <section className="xray-card">
@@ -153,7 +170,7 @@ export function FinancialXRayPage() {
                 </div>
               </section>
 
-              {view.alerts.length > 0 && (
+              {period === 'avg' && view.alerts.length > 0 && (
                 <section className="xray-card">
                   <header className="xray-card-head"><h2><AlertTriangle size={16} aria-hidden /> Onde cortar primeiro</h2><button className="link-button" onClick={() => setTab('expenses')}>Ver todos os gastos</button></header>
                   <p className="xray-muted">Gastos que custam bem mais do que vocês achavam.</p>
@@ -184,15 +201,16 @@ export function FinancialXRayPage() {
           {tab === 'expenses' && (
             <div className="xray-stack">
               <section className="xray-card">
-                <header className="xray-card-head"><h2>Casa</h2><b>{money(view.average.personal)}/mês</b></header>
-                <p className="xray-muted">Média por mês, de set a nov.</p>
+                <header className="xray-card-head"><h2>Casa</h2><b>{money(view.average.personal)}{period === 'avg' ? '/mês' : ''}</b></header>
+                <p className="xray-muted">{periodText}</p>
                 <BarList rows={view.categories.filter((row) => row.side === 'house').map((row) => ({ label: row.category, value: row.average }))} />
               </section>
               <section className="xray-card">
-                <header className="xray-card-head"><h2>Mugô</h2><b>{money(view.average.mugo)}/mês</b></header>
-                <p className="xray-muted">Média por mês, de set a nov. Inclui o pagamento pontual da Marilia em nov.</p>
+                <header className="xray-card-head"><h2>Mugô</h2><b>{money(view.average.mugo)}{period === 'avg' ? '/mês' : ''}</b></header>
+                <p className="xray-muted">{periodText}{period === 'avg' ? ' Inclui o pagamento pontual da Marilia em nov.' : ''}</p>
                 <BarList rows={view.categories.filter((row) => row.side === 'mugo').map((row) => ({ label: row.category.charAt(0).toUpperCase() + row.category.slice(1), value: row.average, tone: 'mugo' }))} />
               </section>
+              {period === 'avg' && (
               <section className="xray-card">
                 <h2>O que vocês achavam × o real</h2>
                 <p className="xray-muted">Vermelho: gastam mais do que achavam. Verde: gastam menos (ou a conta ainda não apareceu, como aluguel atrasado).</p>
@@ -205,13 +223,13 @@ export function FinancialXRayPage() {
                         {Math.abs(row.gap) < 30 ? <b className="xray-even">igual</b> : <b className={row.gap > 0 ? 'neg' : 'pos'}>{row.gap > 0 ? '+' : '−'}{money(Math.abs(row.gap))}</b>}</li>
                     ))}
                 </ul>
-              </section>
+              </section>)}
             </div>
           )}
 
           {tab === 'clients' && (
             <section className="xray-card">
-              <header className="xray-card-head"><h2>Quanto cada cliente pagou</h2><span className="xray-muted">mai a nov</span></header>
+              <header className="xray-card-head"><h2>Quanto cada cliente pagou</h2><span className="xray-muted">{period === 'avg' ? `${label(data.months[0])} a ${label(data.months.at(-1))}` : periodName(period)}</span></header>
               <BarList rows={view.clients.map((row) => ({ label: row.client, value: row.total, tag: row.active ? 'segue pagando' : 'parou', tagTone: row.active ? 'ok' : '', hint: `${row.months} ${row.months === 1 ? 'mês' : 'meses'} com pagamento` }))} />
             </section>
           )}

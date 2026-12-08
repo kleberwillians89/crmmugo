@@ -78,3 +78,11 @@ test('edição da previsão e do histórico não altera o original', async () =>
   assert.equal(why.family, 25)
   assert.deepEqual(why.house.map((row) => row.label), ['Mercado', 'Empréstimo'])
 })
+
+test('filtro de mês: um mês só ou a média', async () => {
+  const lib = await import('../src/lib/financialXRay.js')
+  const totals = lib.monthlyTotals(sample)
+  assert.equal(lib.averageOf(totals, ['2026-10']).balance, 550)
+  assert.deepEqual(lib.clientSummary({ ...sample, forecast: { revenue: [] } }, ['2026-09']).map((row) => [row.client, row.total]), [['A', 1000], ['B', 500]])
+  assert.deepEqual(lib.categoryAverages(sample, ['2026-10']).map((row) => [row.category, row.average]), [['Sócio', 1000], ['Salário', 300], ['Mercado', 200]])
+})
