@@ -15,7 +15,8 @@ import {
   listExpenses,
   markExpensePaid,
   validateExpenseInstallment,
-  updateExpenseInstallmentAmount,
+  editExpenseInstallment,
+  changeExpenseInstallmentStatus,
 } from "../services/data/expensesRepository";
 import { listContracts } from "../services/data/contractsRepository";
 import { listClients } from "../services/data/clientsRepository";
@@ -218,7 +219,7 @@ export function AccountsPayablePage() {
     [error, setError] = useState("");
   const [month, setMonth] = useState(() => isoInSaoPaulo().slice(0, 7));
   const [paying, setPaying] = useState(null);
-  const [amountEdit, setAmountEdit] = useState(null);
+  const [installmentEdit, setInstallmentEdit] = useState(null);
   const [paidNotice, setPaidNotice] = useState("");
   const [undated, setUndated] = useState([]);
   const [undatedError, setUndatedError] = useState(false);
@@ -276,10 +277,16 @@ export function AccountsPayablePage() {
     try {
       if (action === "validate") {
         await validateExpenseInstallment(row.id, row.status);
-      } else {
+      } else if (action === "pay") {
         await markExpensePaid(row.id, { paid_amount: row.amount, expected_amount: row.amount });
+      } else {
+        await changeExpenseInstallmentStatus(row, action, isoInSaoPaulo());
       }
-      setPaidNotice(`${row.expenses?.name || "Conta"} ${action === "validate" ? "validada" : "marcada como paga"}.`);
+      const messages = {
+        validate: "validada", pay: "marcada como paga", undoPayment: "reaberta",
+        cancel: "cancelada", restore: "restaurada",
+      };
+      setPaidNotice(`${row.expenses?.name || "Conta"} ${messages[action]}.`);
       await data.reload();
     } catch (cause) {
       setError(cause.message || "Não foi possível atualizar a conta.");
@@ -289,26 +296,26 @@ export function AccountsPayablePage() {
   }
 
   function changeMonth(nextMonth) {
-    setAmountEdit(null);
+    setInstallmentEdit(null);
     setMonth(nextMonth);
   }
 
-  async function saveAmount(event, row) {
+  async function saveInstallment(event, row) {
     event.preventDefault();
-    const input = amountEdit.value.trim();
+    const input = installmentEdit.value.trim();
     const brazilianAmount = /^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}$/;
     const normalized = brazilianAmount.test(input) ? input.replace(/\./g, "").replace(",", ".") : input;
     const amount = /^\d+(?:\.\d{1,2})?$/.test(normalized) ? Number(normalized) : NaN;
     setPaying(row.id);
     setPaidNotice("");
-    setAmountEdit({ ...amountEdit, error: "" });
+    setInstallmentEdit({ ...installmentEdit, error: "" });
     try {
-      await updateExpenseInstallmentAmount(row, amount);
-      setAmountEdit(null);
-      setPaidNotice(`Valor de ${row.expenses?.name || "conta"} atualizado para ${money(amount)}.`);
+      await editExpenseInstallment(row, { amount, dueDate: installmentEdit.dueDate, today: isoInSaoPaulo() });
+      setInstallmentEdit(null);
+      setPaidNotice(`${row.expenses?.name || "Conta"} atualizada para ${money(amount)}, com vencimento em ${date(installmentEdit.dueDate)}.`);
       await data.reload();
     } catch (cause) {
-      setAmountEdit({ ...amountEdit, error: cause.message || "Não foi possível atualizar o valor." });
+      setInstallmentEdit({ ...installmentEdit, error: cause.message || "Não foi possível salvar as alterações." });
     } finally {
       setPaying(null);
     }
@@ -328,7 +335,7 @@ export function AccountsPayablePage() {
     : [];
   const tableActions = {
     canWrite: canManageFinance, paying, onPaid: updatePayment,
-    amountEdit, setAmountEdit, onSaveAmount: saveAmount,
+    installmentEdit, setInstallmentEdit, onSaveInstallment: saveInstallment,
   };
 
   return (
@@ -543,9 +550,9 @@ export function AccountsPayablePage() {
           )}
           <PayablesTable title={`Atrasos de meses anteriores · ${money(sumPayables(earlier, remainingPayable))}`}
             rows={earlier} {...tableActions} />
-          <PayablesTable title="Pagas" rows={paid} />
+          <PayablesTable title="Pagas" rows={paid} {...tableActions} />
           <PayablesTable title="A validar" rows={planned} {...tableActions} requiresValidation />
-          <PayablesTable title="Canceladas" rows={cancelled} />
+          <PayablesTable title="Canceladas" rows={cancelled} {...tableActions} />
         </>
       )}
       {undatedError && <FeedbackMessage type="error">Não foi possível carregar as despesas sem vencimento.</FeedbackMessage>}
@@ -585,8 +592,9 @@ const payableStatus = {
   overdue: "Vencida", cancelled: "Cancelada",
 };
 
-function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidation, amountEdit, setAmountEdit, onSaveAmount }) {
+function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidation, installmentEdit, setInstallmentEdit, onSaveInstallment }) {
   if (!rows.length) return null;
+  const showOutstanding = !requiresValidation && rows.some((row) => isPayable(row));
   return (
     <section className="dashboard-panel">
       <h2>{title} <small className="payables-count">({rows.length})</small></h2>
@@ -599,7 +607,7 @@ function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidati
               <th>Vencimento</th>
               <th>Escopo</th>
               <th>Valor total</th>
-              {onPaid && !requiresValidation && <th>Em aberto</th>}
+              {showOutstanding && <th>Em aberto</th>}
               <th>Parte da Mugô</th>
               <th>Status</th>
             </tr>
@@ -612,35 +620,50 @@ function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidati
                   {row.expenses?.supplier_name && <small>{row.expenses.supplier_name}</small>}
                   {canWrite && requiresValidation && (
                     <button type="button" className="button secondary small payables-mark-paid"
-                      disabled={paying !== null || amountEdit?.id === row.id} onClick={() => onPaid(row, "validate")}>
+                      disabled={paying !== null || installmentEdit?.id === row.id} onClick={() => onPaid(row, "validate")}>
                       Validar conta
+                    </button>
+                  )}
+                  {canWrite && !["paid", "cancelled"].includes(row.status) && (
+                    <button type="button" className="button secondary small payables-mark-paid"
+                      disabled={paying !== null || installmentEdit?.id === row.id} onClick={() => onPaid(row, "pay")}
+                      aria-label={`Marcar como paga: ${row.expenses?.name || "Conta sem descrição"} (${date(row.due_date)})`}>
+                      <Check size={14} aria-hidden="true" />
+                      {paying === row.id ? "Registrando…" : "Marcar como paga"}
                     </button>
                   )}
                   {canWrite && (
                     <button type="button" className="button secondary small payables-mark-paid"
-                      disabled={paying !== null || amountEdit?.id === row.id} onClick={() => onPaid(row, "pay")}
-                      aria-label={`Marcar como paga: ${row.expenses?.name || "Conta sem descrição"} (${date(row.due_date)})`}>
-                      <Check size={14} aria-hidden="true" />
-                      {paying === row.id ? "Registrando…" : "Marcar como paga"}
+                      disabled={paying !== null || installmentEdit?.id === row.id}
+                      onClick={() => onPaid(row, row.status === "cancelled" ? "restore"
+                        : row.status === "paid" || Number(row.paid_amount) > 0 ? "undoPayment" : "cancel")}>
+                      {row.status === "cancelled" ? "Restaurar conta"
+                        : row.status === "paid" || Number(row.paid_amount) > 0 ? "Desfazer pagamento" : "Cancelar conta"}
                     </button>
                   )}
                 </td>
                 <td>{date(row.due_date)}</td>
                 <td>{expenseScope(row.expenses)}</td>
                 <td>
-                  {amountEdit?.id === row.id ? (
-                    <form className="payables-amount-edit" onSubmit={(event) => onSaveAmount(event, row)}>
+                  {installmentEdit?.id === row.id ? (
+                    <form className="payables-amount-edit" onSubmit={(event) => onSaveInstallment(event, row)}>
                       <label>
                         Valor real (R$)
-                        <input required autoFocus inputMode="decimal" value={amountEdit.value}
-                          disabled={paying !== null} aria-invalid={Boolean(amountEdit.error)}
-                          onChange={(event) => setAmountEdit({ ...amountEdit, value: event.target.value, error: "" })} />
+                        <input required autoFocus inputMode="decimal" value={installmentEdit.value}
+                          disabled={paying !== null} aria-invalid={Boolean(installmentEdit.error)}
+                          onChange={(event) => setInstallmentEdit({ ...installmentEdit, value: event.target.value, error: "" })} />
                       </label>
-                      {amountEdit.error && <small role="alert">{amountEdit.error}</small>}
+                      <label>
+                        Vencimento
+                        <input type="date" required value={installmentEdit.dueDate} disabled={paying !== null}
+                          onChange={(event) => setInstallmentEdit({ ...installmentEdit, dueDate: event.target.value, error: "" })} />
+                      </label>
+                      {row.status === "paid" && <small>O valor pago também será corrigido.</small>}
+                      {installmentEdit.error && <small role="alert">{installmentEdit.error}</small>}
                       <div className="payables-amount-actions">
                         <button className="button small" disabled={paying !== null}>Salvar</button>
                         <button type="button" className="button secondary small" disabled={paying !== null}
-                          onClick={() => setAmountEdit(null)}>Cancelar</button>
+                          onClick={() => setInstallmentEdit(null)}>Cancelar</button>
                       </div>
                     </form>
                   ) : (
@@ -648,15 +671,15 @@ function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidati
                       {money(row.amount)}
                       {canWrite && (
                         <button type="button" className="button secondary small payables-mark-paid"
-                          disabled={paying !== null || Boolean(amountEdit)}
-                          onClick={() => setAmountEdit({ id: row.id, value: Number(row.amount).toFixed(2).replace(".", ","), error: "" })}>
-                          Editar valor
+                          disabled={paying !== null || Boolean(installmentEdit)}
+                          onClick={() => setInstallmentEdit({ id: row.id, value: Number(row.amount).toFixed(2).replace(".", ","), dueDate: row.due_date, error: "" })}>
+                          Editar conta
                         </button>
                       )}
                     </>
                   )}
                 </td>
-                {onPaid && !requiresValidation && <td><strong>{money(remainingPayable(row))}</strong></td>}
+                {showOutstanding && <td><strong>{money(remainingPayable(row))}</strong></td>}
                 <td>{money(row.business_amount)}</td>
                 <td>{row.expenses?.launch_type === "planned" && isUnconfirmed(row) ? "Planejada" : payableStatus[row.status]}</td>
               </tr>
