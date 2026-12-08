@@ -74,7 +74,10 @@ export function FinancialXRayPage() {
       })
       .catch((cause) => { if (active) { setError(cause.message); setStatus('ready') } })
     listExpenseInstallments().then((rows) => { if (active) setInstallments(rows) }).catch(() => {})
-    return () => { active = false }
+    // Ao voltar para a aba, busca de novo as contas (podem ter mudado em Despesas, em outra aba ou por SQL).
+    const refresh = () => { if (document.visibilityState === 'visible') listExpenseInstallments().then((rows) => { if (active) setInstallments(rows) }).catch(() => {}) }
+    document.addEventListener('visibilitychange', refresh)
+    return () => { active = false; document.removeEventListener('visibilitychange', refresh) }
   }, [])
 
   const periodMonths = useMemo(() => (period === 'avg' ? AVERAGE_MONTHS : [period]), [period])
@@ -96,6 +99,12 @@ export function FinancialXRayPage() {
     }
   }, [data, period, periodMonths])
 
+  async function reloadFromDatabase() {
+    const [latest, rows] = await Promise.all([getLatestXRay().catch(() => null), listExpenseInstallments().catch(() => null)])
+    if (latest?.data) { setRaw(latest.data); setSavedAt(latest.savedAt) }
+    if (rows) setInstallments(rows)
+  }
+
   async function persist(next, message = 'Alterações salvas.') {
     if (!next.forecast?.linked) {
       await saveXRay(next)
@@ -105,19 +114,26 @@ export function FinancialXRayPage() {
       return
     }
     // Gastos: cada mudança vira operação em Despesas. O resto (clientes, histórico) vai para a foto.
-    const today = isoInSaoPaulo()
-    const asRow = (link) => ({ id: link.id, status: link.status, amount: link.amount, due_date: link.due_date, paid_amount: link.paid, confirmed_for_payment_at: link.confirmed_for_payment_at })
-    for (const op of expenseOperations(data, next)) {
-      if (op.type === 'rename') await renameExpense(op.expenseId, op.name)
-      else if (op.type === 'create') await createExpense(expenseValues(op))
-      else if (op.type === 'cancel') await changeExpenseInstallmentStatus(asRow(op.row), 'cancel', today)
-      else if (op.type === 'amount') await editExpenseInstallment(asRow(op.row), { amount: op.amount, dueDate: op.row.due_date, today })
-      else if (op.type === 'pay') await markExpensePaid(op.row.id, { paid_amount: op.amount, expected_amount: op.amount })
-      else if (op.type === 'unpay') await changeExpenseInstallmentStatus(asRow(op.row), 'undoPayment', today)
+    // Se algo falhar (ex.: a conta mudou em outra aba ou por SQL), recarrega tudo do banco:
+    // assim a próxima tentativa compara com o que está salvo de verdade e não trava em erro.
+    try {
+      const today = isoInSaoPaulo()
+      const asRow = (link) => ({ id: link.id, status: link.status, amount: link.amount, due_date: link.due_date, paid_amount: link.paid, confirmed_for_payment_at: link.confirmed_for_payment_at })
+      for (const op of expenseOperations(data, next)) {
+        if (op.type === 'rename') await renameExpense(op.expenseId, op.name)
+        else if (op.type === 'create') await createExpense(expenseValues(op))
+        else if (op.type === 'cancel') await changeExpenseInstallmentStatus(asRow(op.row), 'cancel', today)
+        else if (op.type === 'amount') await editExpenseInstallment(asRow(op.row), { amount: op.amount, dueDate: op.row.due_date, today })
+        else if (op.type === 'pay') await markExpensePaid(op.row.id, { paid_amount: op.amount, expected_amount: op.amount })
+        else if (op.type === 'unpay') await changeExpenseInstallmentStatus(asRow(op.row), 'undoPayment', today)
+      }
+      const snapshot = snapshotWithoutLinks(next, raw)
+      if (JSON.stringify(snapshot) !== JSON.stringify(raw)) { await saveXRay(snapshot); setRaw(snapshot); setSavedAt(new Date().toISOString()) }
+      setInstallments(await listExpenseInstallments())
+    } catch (cause) {
+      await reloadFromDatabase()
+      throw new Error(`${cause.message || 'Não foi possível salvar.'} Recarreguei os dados do banco: confira e salve de novo.`, { cause })
     }
-    const snapshot = snapshotWithoutLinks(next, raw)
-    if (JSON.stringify(snapshot) !== JSON.stringify(raw)) { await saveXRay(snapshot); setRaw(snapshot); setSavedAt(new Date().toISOString()) }
-    setInstallments(await listExpenseInstallments())
     setNotice(message)
   }
 
