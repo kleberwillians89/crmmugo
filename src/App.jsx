@@ -85,6 +85,7 @@ import {
 } from "./components/FinancialProductionPages";
 import {FinancialClosingPage,FinancialDebtsPage,FinancialOverviewPage,FreelanceCashPage} from "./components/FinancialHubPages";
 import { ReservesPage } from "./components/ReservesPage";
+import { FinancialXRayPage } from "./components/FinancialXRayPage";
 import { ACCOUNTANT_PAGES } from "./config/navigationGroups";
 
 const initialFormState = {
@@ -713,6 +714,7 @@ export default function App() {
               )}
               {activePage === "financial-debts" && <FinancialPageLayout active={activePage} onNavigate={handleNavigate}><FinancialDebtsPage/></FinancialPageLayout>}
               {activePage === "freelance-cash" && <FinancialPageLayout active={activePage} onNavigate={handleNavigate}><FreelanceCashPage/></FinancialPageLayout>}
+              {activePage === "finance-xray" && (isAdmin ? <FinancialPageLayout active={activePage} onNavigate={handleNavigate}><FinancialXRayPage/></FinancialPageLayout> : <FeedbackMessage type="error">O Raio-X financeiro é restrito a administradores.</FeedbackMessage>)}
               {activePage === "financial-goals" && <FinancialPageLayout active={activePage} onNavigate={handleNavigate}><ReservesPage/></FinancialPageLayout>}
               {activePage === "monthly-closing" && <FinancialPageLayout active={activePage} onNavigate={handleNavigate}><FinancialClosingPage/></FinancialPageLayout>}
               {activePage === "recurring-accounts" && (

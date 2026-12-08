@@ -1,0 +1,40 @@
+/* Raio-X financeiro — usa os tokens do tema Mugô. */
+.xray-page { display: grid; gap: 16px; }
+.xray-card { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow-card); display: grid; gap: 12px; }
+.xray-card header h2, .xray-empty h2 { margin: 0 0 4px; font-size: 16px; }
+.xray-card header p, .xray-empty p { margin: 0; color: var(--text-secondary); font-size: 13px; max-width: 760px; }
+.xray-card summary { cursor: pointer; font-weight: 600; }
+
+.xray-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.xray-kpis article { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 14px 16px; display: grid; gap: 4px; box-shadow: var(--shadow-card); }
+.xray-kpis span { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.xray-kpis strong { font-family: var(--font-display); font-size: 24px; color: var(--text-primary); }
+.xray-kpis small { color: var(--text-secondary); font-size: 12px; }
+.xray-kpis .is-negative strong { color: var(--danger); }
+.xray-kpis .is-positive strong { color: var(--success); }
+
+.xray-forecast-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.xray-forecast-summary div { background: var(--surface-muted); border-radius: var(--radius-md); padding: 10px 12px; display: grid; gap: 2px; font-size: 13px; color: var(--text-secondary); }
+.xray-forecast-summary b { text-transform: capitalize; color: var(--text-primary); }
+.xray-forecast-summary strong { font-size: 18px; margin-top: 4px; }
+.xray-forecast-summary .is-negative strong { color: var(--danger); }
+.xray-forecast-summary .is-positive strong { color: var(--success); }
+
+.xray-table-wrap { overflow-x: auto; }
+.xray-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.xray-table th, .xray-table td { padding: 8px 10px; border-bottom: 1px solid var(--border-subtle); text-align: left; vertical-align: top; }
+.xray-table thead th { font-size: 12px; color: var(--text-muted); font-weight: 600; text-transform: capitalize; }
+.xray-table td span { display: block; }
+.xray-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.xray-table .neg { color: var(--danger); font-weight: 600; }
+.xray-table .pos { color: var(--success); font-weight: 600; }
+.xray-group th { background: var(--surface-muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); }
+.xray-subtotal td { font-weight: 600; background: var(--brand-soft); }
+.xray-result td { font-weight: 700; font-size: 14px; border-top: 2px solid var(--border-strong); }
+
+.xray-note { display: block; color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+.xray-note.is-assumption { color: var(--warning); }
+.xray-tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--surface-muted); color: var(--text-secondary); }
+.xray-tag.tag-mugo { background: var(--brand-soft); color: var(--text-primary); }
+.xray-tag.tag-dívidas { background: var(--mugo-red-soft); color: var(--danger); }
+.xray-list { margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 13px; display: grid; gap: 4px; }
