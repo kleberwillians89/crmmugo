@@ -140,3 +140,10 @@
 .xray-card label.xray-history-line .xray-history-name { color: var(--text-secondary); }
 .xray-money input { max-width: 120px; margin-left: auto; }
 .xray-card label.xray-history-line .xray-money > span { color: var(--text-muted); }
+
+/* Filtro de mês */
+.xray-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.xray-card .xray-period, .xray-period { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--text-secondary); }
+.xray-period select { font: inherit; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--text-primary); text-transform: capitalize; }
+.xray-period-note { margin: -4px 0 0; font-size: 13px; color: var(--warning); }
+.xray-period > span { color: var(--text-secondary) !important; }

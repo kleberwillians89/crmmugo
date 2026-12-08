@@ -81,10 +81,13 @@ export function overBudget(data, limit = 300) {
 }
 
 // Clientes: total do período e se continuam na previsão.
-export function clientSummary(data) {
+export function clientSummary(data, months = data.months) {
   const active = new Set((data.forecast.revenue || []).filter((line) => sum(line.values) > 0).map((line) => line.name))
-  return data.revenueByClient.map((row) => ({ client: row.client, total: round(sum(row.values)), months: row.values.filter((value) => value > 0).length, active: active.has(row.client) }))
-    .sort((a, b) => b.total - a.total)
+  const indexes = indexesOf(data, months)
+  return data.revenueByClient.map((row) => {
+    const values = indexes.map((index) => row.values[index])
+    return { client: row.client, total: round(sum(values)), months: values.filter((value) => value > 0).length, active: active.has(row.client) }
+  }).sort((a, b) => b.total - a.total)
 }
 
 export const isAssumption = (text = '') => /SUPOSIÇÃO/i.test(text)
