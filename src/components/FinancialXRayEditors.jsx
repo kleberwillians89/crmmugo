@@ -66,8 +66,9 @@ function Column({ title, sign, total, rows }) {
 }
 
 // "De onde vem a falta": a conta do mês normal, item por item.
-export function WhyBreakdown({ data, months, average }) {
-  const why = useMemo(() => explainAverage(data, months), [data, months])
+export function WhyBreakdown({ data, months, average, explained = null, note = '' }) {
+  const computed = useMemo(() => (explained ? null : explainAverage(data, months)), [data, months, explained])
+  const why = explained || computed
   const top = (rows, limit) => {
     const shown = rows.slice(0, limit)
     const rest = rows.slice(limit).reduce((total, row) => total + row.value, 0)
@@ -75,7 +76,7 @@ export function WhyBreakdown({ data, months, average }) {
   }
   return (
     <div className="xray-why">
-      <p className="xray-muted">{months.length > 1 ? 'Média de cada mês de set a nov, os únicos meses com as três contas.' : 'Total do mês escolhido.'} Cada valor é o que realmente passou pelos extratos.</p>
+      <p className="xray-muted">{note || `${months.length > 1 ? 'Média de cada mês de set a nov, os únicos meses com as três contas.' : 'Total do mês escolhido.'} Cada valor é o que realmente passou pelos extratos.`}</p>
       <div className="xray-why-grid">
         <Column title="Entra" sign="+" total={average.revenue + average.family} rows={[...why.clients, ...(why.family ? [{ label: 'Ajuda da família', value: why.family }] : [])]} />
         <Column title="Paga: Mugô" sign="−" total={average.mugo} rows={why.mugo} />

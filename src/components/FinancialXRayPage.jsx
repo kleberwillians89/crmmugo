@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Pencil, Upload } from 'lucide-react'
 import { PageHeader } from './PageHeader'
 import { FeedbackMessage } from './FeedbackMessage'
-import { averageOf, categoryAverages, clientSummary, forecastAssumptions, forecastTotals, monthlyTotals, overBudget, parseXRay } from '../lib/financialXRay'
+import { averageOf, categoryAverages, clientSummary, forecastAssumptions, forecastMonthView, forecastTotals, monthlyTotals, overBudget, parseXRay } from '../lib/financialXRay'
 import { ForecastEditor, HistoryEditor, WhyBreakdown } from './FinancialXRayEditors'
 import { getLatestXRay, saveXRay } from '../services/data/financialXRayRepository'
 import { FinancialStatementImport } from './FinancialStatementImport'
@@ -72,6 +72,10 @@ export function FinancialXRayPage() {
   const view = useMemo(() => {
     if (!data) return null
     const totals = monthlyTotals(data)
+    const planned = period !== 'avg' && !data.months.includes(period) ? forecastMonthView(data.forecast, period) : null
+    if (planned) {
+      return { totals, planned: true, average: planned.average, why: planned.why, forecast: forecastTotals(data.forecast), categories: planned.categories, alerts: [], clients: planned.clients, assumptions: forecastAssumptions(data.forecast) }
+    }
     return {
       totals,
       average: averageOf(totals, periodMonths) || averageOf(totals, AVERAGE_MONTHS),
@@ -105,8 +109,10 @@ export function FinancialXRayPage() {
 
   const label = (month) => data?.monthLabels?.[month] || month
   const periodName = (month) => `${label(month)}/${month.slice(2, 4)}`
-  const periodText = period === 'avg' ? 'Média por mês, de set a nov.' : `Total de ${periodName(period)}.`
-  const periodNote = period < '2026-09' ? 'Neste mês só existe o extrato da conta PJ, então os gastos da casa aparecem menores do que foram.' : period > '2026-11' ? 'Mês ainda em andamento ou com extratos incompletos.' : ''
+  const isPlanned = Boolean(view?.planned)
+  const periodText = period === 'avg' ? 'Média por mês, de set a nov.' : isPlanned ? `Previsto para ${periodName(period)} (aba Próximos 3 meses).` : `Total de ${periodName(period)}.`
+  const periodNote = isPlanned ? 'Mês da previsão: os valores vêm da aba Próximos 3 meses, onde dá para editar.' : period < '2026-09' ? 'Neste mês só existe o extrato da conta PJ, então os gastos da casa aparecem menores do que foram.' : period > '2026-11' ? 'Mês ainda em andamento ou com extratos incompletos.' : ''
+  const allMonths = data ? [...new Set([...data.months, ...data.forecast.months])].sort().reverse() : []
   const actions = status === 'ready' && (
     <>
       <input ref={input} type="file" accept=".json,application/json" hidden onChange={onFile} />
@@ -136,7 +142,7 @@ export function FinancialXRayPage() {
                 <span>Mês</span>
                 <select value={period} onChange={(event) => { setPeriod(event.target.value); setShowWhy(false) }}>
                   <option value="avg">Média set–nov</option>
-                  {[...data.months].reverse().map((month) => <option key={month} value={month}>{periodName(month)}</option>)}
+                  {allMonths.map((month) => <option key={month} value={month}>{periodName(month)}{data.months.includes(month) ? '' : ' (previsão)'}</option>)}
                 </select>
               </label>
             )}
@@ -146,7 +152,7 @@ export function FinancialXRayPage() {
           {tab === 'summary' && (
             <div className="xray-stack">
               <section className="xray-card xray-hero">
-                <p className="xray-muted">{period === 'avg' ? 'Hoje, em um mês normal (média de set a nov)' : `Em ${periodName(period)}`}</p>
+                <p className="xray-muted">{period === 'avg' ? 'Hoje, em um mês normal (média de set a nov)' : isPlanned ? `Previsto para ${periodName(period)}` : `Em ${periodName(period)}`}</p>
                 <Result value={view.average.balance} big />
                 <div className="xray-equation">
                   <div><span>Entra</span><b>{money(view.average.revenue + view.average.family)}</b></div>
@@ -158,7 +164,7 @@ export function FinancialXRayPage() {
                   <div><span>Paga: Danilo</span><b>{money(view.average.partners)}</b></div></>}
                 </div>
                 <button className="link-button xray-why-toggle" aria-expanded={showWhy} onClick={() => setShowWhy(!showWhy)}>{showWhy ? 'Esconder a conta' : 'De onde vem esse valor? Ver a conta item por item'}</button>
-                {showWhy && <WhyBreakdown data={data} months={periodMonths} average={view.average} />}
+                {showWhy && <WhyBreakdown data={data} months={periodMonths} average={view.average} explained={view.why || null} note={isPlanned ? 'Valores previstos. Para mudar, use a aba Próximos 3 meses.' : ''} />}
               </section>
 
               <section className="xray-card">
@@ -240,7 +246,7 @@ export function FinancialXRayPage() {
           {tab === 'history' && (
             <section className="xray-card">
               <h2>Mês a mês</h2>
-              <p className="xray-muted">De mai a ago só existe o extrato da conta PJ, então esses meses mostram menos gasto do que o real. Use o lápis para corrigir os valores de um mês.</p>
+              <p className="xray-muted">De mai a ago só existe o extrato da conta PJ, então esses meses mostram menos gasto do que o real. Use o lápis para corrigir os valores de um mês. Os meses marcados como previsão vêm da aba Próximos 3 meses.</p>
               <div className="xray-history">
                 <div className="xray-history-head"><span>Mês</span><span className="num">Entrou</span><span className="num">Saiu</span><span className="num">Resultado</span><span /></div>
                 {view.totals.map((row) => (
@@ -250,6 +256,15 @@ export function FinancialXRayPage() {
                     <span className="num">{money(row.mugo + row.partners + row.personal)}</span>
                     <span className={`num ${row.balance < 0 ? 'neg' : 'pos'}`}>{row.balance < 0 ? '−' : '+'}{money(Math.abs(row.balance))}</span>
                     <button className="xray-icon" title={`Corrigir ${row.label}`} aria-label={`Corrigir ${row.label}`} onClick={() => setEditMonth(row.month)}><Pencil size={14} /></button>
+                  </div>
+                ))}
+                {view.forecast.filter((row) => !data.months.includes(row.month)).map((row) => (
+                  <div key={row.month} className="planned">
+                    <span className="xray-month-name">{label(row.month)} <em className="xray-tag warn">previsão</em></span>
+                    <span className="num">{money(row.revenue)}</span>
+                    <span className="num">{money(row.mugo + row.personal)}</span>
+                    <span className={`num ${row.balance < 0 ? 'neg' : 'pos'}`}>{row.balance < 0 ? '−' : '+'}{money(Math.abs(row.balance))}</span>
+                    <button className="xray-icon" title={`Editar previsão de ${label(row.month)}`} aria-label={`Editar previsão de ${label(row.month)}`} onClick={() => setTab('forecast')}><Pencil size={14} /></button>
                   </div>
                 ))}
               </div>
