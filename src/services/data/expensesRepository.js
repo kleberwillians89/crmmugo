@@ -29,20 +29,48 @@ export async function validateExpenseInstallment(id, status) {
   changed()
   return result
 }
-export async function updateExpenseInstallmentAmount(row, amount) {
+async function updateExpenseInstallment(row, patch) {
   if (!isSupabaseProvider()) return legacyUnavailable('Contas a pagar')
+  const result = unwrap(await db().from('expense_installments').update(patch)
+    .eq('id', row.id).eq('status', row.status).eq('amount', row.amount)
+    .eq('due_date', row.due_date).eq('paid_amount', Number(row.paid_amount || 0))
+    .select().maybeSingle())
+  if (!result) throw new Error('A conta foi alterada. Atualize a página e confira os dados antes de tentar novamente.')
+  changed()
+  return result
+}
+
+export function editExpenseInstallment(row, { amount, dueDate, today }) {
   const paid = Number(row.paid_amount || 0)
   if (!Number.isFinite(amount) || amount < 0 || amount > 999999999999.99) {
     throw new Error('Informe um valor válido.')
   }
-  if (amount < paid) throw new Error('O valor total não pode ser menor que o valor já pago.')
-  const result = unwrap(await db().from('expense_installments').update({ amount })
-    .eq('id', row.id).eq('status', row.status).eq('amount', row.amount).eq('paid_amount', paid)
-    .in('status', ['draft', 'pending', 'overdue', 'partial']).select().maybeSingle())
-  if (!result) throw new Error('A conta foi alterada. Atualize a página e confira o valor antes de tentar novamente.')
-  changed()
-  return result
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new Error('Informe um vencimento válido.')
+  if (row.status !== 'paid' && amount < paid) {
+    throw new Error('O valor total não pode ser menor que o valor já pago.')
+  }
+  const patch = { amount, due_date: dueDate }
+  if (row.status === 'paid') patch.paid_amount = amount
+  if (['pending', 'overdue'].includes(row.status)) patch.status = dueDate < today ? 'overdue' : 'pending'
+  return updateExpenseInstallment(row, patch)
 }
+
+export function changeExpenseInstallmentStatus(row, action, today) {
+  const paid = Number(row.paid_amount || 0)
+  const openStatus = row.due_date < today ? 'overdue' : 'pending'
+  if (action === 'undoPayment' && (row.status === 'paid' || paid > 0) && row.status !== 'cancelled') {
+    return updateExpenseInstallment(row, { status: openStatus, paid_amount: 0, paid_at: null,
+      payment_method: null, confirmed_for_payment_at: row.confirmed_for_payment_at || new Date().toISOString() })
+  }
+  if (action === 'cancel' && !['paid', 'cancelled'].includes(row.status) && paid === 0) {
+    return updateExpenseInstallment(row, { status: 'cancelled' })
+  }
+  if (action === 'restore' && row.status === 'cancelled') {
+    return updateExpenseInstallment(row, { status: paid > 0 ? 'partial' : openStatus })
+  }
+  throw new Error('Essa ação não está disponível para o status atual da conta.')
+}
+
 export async function markExpensePaid(id, values) {
   if (!isSupabaseProvider()) return legacyUnavailable('Contas a pagar')
   const now = new Date().toISOString()
