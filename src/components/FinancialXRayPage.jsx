@@ -6,6 +6,7 @@ import { averageOf, categoryAverages, clientSummary, forecastAssumptions, foreca
 import { ForecastEditor, HistoryEditor, WhyBreakdown } from './FinancialXRayEditors'
 import { getLatestXRay, saveXRay } from '../services/data/financialXRayRepository'
 import { FinancialStatementImport } from './FinancialStatementImport'
+import { FinancialXRayChecklist } from './FinancialXRayChecklist'
 import './FinancialXRayPage.css'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
@@ -14,6 +15,7 @@ const AVERAGE_MONTHS = ['2026-09', '2026-10', '2026-11']
 const TABS = [
   ['summary', 'Resumo'],
   ['forecast', 'Próximos 3 meses'],
+  ['checklist', 'Recebido e pago'],
   ['expenses', 'Para onde vai'],
   ['clients', 'Clientes'],
   ['history', 'Mês a mês'],
@@ -203,6 +205,8 @@ export function FinancialXRayPage() {
               </section>
             </div>
           )}
+
+          {tab === 'checklist' && <FinancialXRayChecklist data={data} label={label} onSave={persist} />}
 
           {tab === 'expenses' && (
             <div className="xray-stack">
