@@ -1,19 +1,15 @@
-import { useMemo, useRef, useState } from 'react'
-import { Upload, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Upload } from 'lucide-react'
 import { PageHeader } from './PageHeader'
 import { FeedbackMessage } from './FeedbackMessage'
-import { XRAY_STORAGE_KEY, averageOf, expenseGap, forecastTotals, monthlyTotals, parseXRay } from '../lib/financialXRay'
+import { averageOf, expenseGap, forecastTotals, monthlyTotals, parseXRay } from '../lib/financialXRay'
+import { getLatestXRay, saveXRay } from '../services/data/financialXRayRepository'
 import './FinancialXRayPage.css'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 const AVERAGE_MONTHS = ['2026-09', '2026-10', '2026-11']
 
-function loadStored() {
-  try {
-    const text = localStorage.getItem(XRAY_STORAGE_KEY)
-    return text ? parseXRay(text) : null
-  } catch { return null }
-}
+const dateBr = (value) => value ? new Date(value).toLocaleDateString('pt-BR') : ''
 
 const isAssumption = (text = '') => /SUPOSIÇÃO/i.test(text)
 
@@ -38,8 +34,23 @@ function ForecastBlock({ title, lines, months, totals, totalLabel }) {
 }
 
 export function FinancialXRayPage() {
-  const [data, setData] = useState(loadStored)
+  const [data, setData] = useState(null)
+  const [savedAt, setSavedAt] = useState('')
+  const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    getLatestXRay()
+      .then((result) => {
+        if (!active) return
+        if (result?.missing) return setStatus('missing')
+        if (result) { setData(result.data); setSavedAt(result.savedAt) }
+        setStatus('ready')
+      })
+      .catch((cause) => { if (active) { setError(cause.message); setStatus('ready') } })
+    return () => { active = false }
+  }, [])
   const input = useRef(null)
 
   const totals = useMemo(() => (data ? monthlyTotals(data) : []), [data])
@@ -54,22 +65,17 @@ export function FinancialXRayPage() {
     try {
       const text = await file.text()
       const parsed = parseXRay(text)
-      localStorage.setItem(XRAY_STORAGE_KEY, text)
+      const saved = await saveXRay(parsed)
       setData(parsed)
+      setSavedAt(saved?.created_at || new Date().toISOString())
     } catch (cause) { setError(cause.message) }
-  }
-
-  function clear() {
-    localStorage.removeItem(XRAY_STORAGE_KEY)
-    setData(null)
   }
 
   const label = (month) => data?.monthLabels?.[month] || month
   const actions = (
     <>
       <input ref={input} type="file" accept=".json,application/json" hidden onChange={onFile} />
-      <button className="button" onClick={() => input.current?.click()}><Upload size={15} /> {data ? 'Trocar arquivo' : 'Carregar arquivo'}</button>
-      {data && <button className="button secondary" onClick={clear}><Trash2 size={15} /> Tirar deste navegador</button>}
+      {status === 'ready' && <button className="button" onClick={() => input.current?.click()}><Upload size={15} /> {data ? 'Atualizar com novo arquivo' : 'Carregar arquivo'}</button>}
     </>
   )
 
@@ -80,10 +86,17 @@ export function FinancialXRayPage() {
         actions={actions} />
       {error && <FeedbackMessage type="error">{error}</FeedbackMessage>}
 
-      {!data && (
+      {status === 'loading' && <p className="xray-note">Carregando…</p>}
+      {status === 'missing' && (
         <section className="xray-card xray-empty">
-          <h2>Carregue o arquivo do Raio-X</h2>
-          <p>Os números vêm dos extratos reais (conta PJ e contas pessoais) e não ficam salvos no sistema nem no GitHub. O arquivo fica só neste navegador. Ao sair do CRM, é preciso carregar de novo.</p>
+          <h2>Falta criar a tabela no Supabase</h2>
+          <p>Rode o arquivo SQL do Raio-X no SQL Editor do Supabase. Ele cria a tabela (só administradores veem) e já coloca os números.</p>
+        </section>
+      )}
+      {status === 'ready' && !data && (
+        <section className="xray-card xray-empty">
+          <h2>Nenhum Raio-X salvo ainda</h2>
+          <p>Rode o SQL do Raio-X no Supabase ou carregue o arquivo .json. Os números ficam no banco, visíveis só para administradores, e não vão para o GitHub.</p>
         </section>
       )}
 
@@ -123,7 +136,7 @@ export function FinancialXRayPage() {
           </section>
 
           <section className="xray-card">
-            <header><h2>Mês a mês</h2><p>{data.source}</p></header>
+            <header><h2>Mês a mês</h2><p>{data.source}{savedAt && ` Atualizado em ${dateBr(savedAt)}.`}</p></header>
             <div className="xray-table-wrap">
               <table className="xray-table">
                 <thead><tr><th>Mês</th><th className="num">Entrou</th><th className="num">Mugô</th><th className="num">Danilo</th><th className="num">Casa</th><th className="num">Resultado</th></tr></thead>

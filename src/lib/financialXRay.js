@@ -1,9 +1,7 @@
 // Raio-X financeiro: lê o arquivo JSON montado a partir dos extratos reais
 // (conta PJ + contas pessoais) e calcula totais e previsão.
-// Os dados NÃO ficam no repositório: o arquivo é carregado na tela e guardado
-// só no navegador de quem carregou (localStorage).
-
-export const XRAY_STORAGE_KEY = 'mugo:raio-x-financeiro:v1'
+// Os dados NÃO ficam no repositório: ficam na tabela financial_xray_snapshots
+// do Supabase, que só administradores leem.
 
 const sum = (values = []) => values.reduce((total, value) => total + (Number(value) || 0), 0)
 const round = (value) => Math.round(value * 100) / 100
