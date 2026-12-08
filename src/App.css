@@ -9063,3 +9063,9 @@ textarea {
 .payables-empty {
   color: var(--text-muted, #667085);
 }
+
+.payables-mark-paid {
+  display: flex;
+  margin-top: 8px;
+  white-space: nowrap;
+}
