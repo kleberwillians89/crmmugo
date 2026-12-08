@@ -1,6 +1,8 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2'
 import {processTaskReminder,TASK_REMINDER_TEMPLATE,TASK_REMINDER_LANGUAGE} from '../_shared/taskReminderCore.js'
 
+import {sendPayableReminders} from '../_shared/payableReminder.js'
+
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}})
 const value=async(query:any)=>{const result=await query;if(result.error)throw result.error;return result.data}
 
@@ -35,6 +37,13 @@ Deno.serve(async(request)=>{
         try{const status=await processTaskReminder({store,row,token,graphVersion:Deno.env.get('GRAPH_API_VERSION')||'v23.0'});counts[status]=(counts[status]||0)+1}
         catch{counts.storage_failed=(counts.storage_failed||0)+1;console.log(JSON.stringify({event:'task_reminder_storage_failed',reminder_id:row.id}))}
       }))
+    }
+    if (!body.reminder_id) {
+      try {
+        counts.payables_sent = await sendPayableReminders({admin,token,graphVersion:Deno.env.get('GRAPH_API_VERSION')||'v23.0'})
+      } catch {
+        console.error(JSON.stringify({event:'payable_reminder_batch_failed'}))
+      }
     }
     return json({ok:true,...counts})
   }catch{return json({ok:false,code:'REMINDER_CLAIM_FAILED'},500)}

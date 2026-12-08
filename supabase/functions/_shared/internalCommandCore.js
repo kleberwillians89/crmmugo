@@ -280,6 +280,18 @@ function parseSingle(rawInput, now) {
   if (meeting) return meeting
   if (/^(sim|confirmo|pode registrar|confirmar)$/.test(text)) return { intent: 'CONFIRM_FINANCIAL', confidence: 1 }
   if (/^(nao|cancelar|cancela|nao registrar|deixa|esquece|nao precisa)$/.test(text)) return { intent: 'CANCEL_FINANCIAL', confidence: 1 }
+  const payableReminder = text.match(/^(ativar?|desativar?) lembretes? (?:de contas|financeiros?)[.!]?$/)
+  if (payableReminder) return { ...base, intent:'PAYABLE_REMINDERS', enabled:payableReminder[1].startsWith('ativa'), confidence:1 }
+  const payableUpdate = text.match(/^(?:(?:marque|marca|marcar)\s+(?:a\s+)?conta\s+(.+?)\s+como\s+(paga|pendente)|((?:ainda\s+)?nao paguei|ja paguei|paguei)\s+(?:a\s+)?conta\s+(.+))$/)
+  if (payableUpdate) {
+    const name = (payableUpdate[1] || payableUpdate[4]).replace(/\s+(?:com vencimento\s+)?(?:de|em|do dia|dia)\s+\d{1,2}\/\d{1,2}(?:\/\d{4})?$/, '').trim()
+    return { ...base, intent: 'UPDATE_PAYABLE', subject_query: name, unpaid: payableUpdate[2] === 'pendente' || Boolean(payableUpdate[3]?.includes('nao')), confidence: 1 }
+  }
+  if (/\bcontas?\s+pagas?\b|\bo que (?:ja )?paguei\b|\bcontas?\s+(?:que\s+)?vencem\b|\bo que (?:preciso|tenho|temos) pagar\b/.test(text)) {
+    const paid = /\bpagas?\b|\bpaguei\b/.test(text)
+    const month = ['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'].find(name => new RegExp(`\\b${name}\\b`).test(text))
+    return { ...base, intent: 'LIST_PAYABLES', paid, month_name: month, period_relative: /\b(proximo mes|mes que vem)\b/.test(text) ? 'next' : null, confidence: 1 }
+  }
   if (/^recebi\s+(?:o\s+)?(?:comprovante|anexo|arquivo|documento)\b/.test(text)) { const subject=after(stripAmount(raw), /(?:da|do|de)\s+(.+)$/iu); return{...base,intent:'DOCUMENT',subject_query:subject,summary:raw,confidence:.85} }
   if (/^(recebi|entrou|recebemos|caiu)\b/.test(text) && /\bfreela(?:nce)?\b/.test(text)) { const amount=moneyAmount(text),project=after(raw, /(?:freela(?:nce)?\s+(?:da|do|de)|freela(?:nce)?\s+)(.+)$/iu);return{...base,intent:'FREELANCE_INCOME_REQUEST',amount,project_source:project||'Freela',confidence:amount?.toString()?0.98:0.55} }
   if (/^(recebi|entrou|recebemos|caiu)\b/.test(text)) { const {amount,subject_query}=receiptParts(raw,text);return{...base,intent:'FINANCIAL_RECEIPT_REQUEST',amount,subject_query,confidence:amount?.toString()&&subject_query?0.96:0.6} }
