@@ -9026,3 +9026,40 @@ textarea {
 .whatsapp-modal .billing-asaas-row a {
   word-break: break-all;
 }
+
+.payables-page > .dashboard-panel {
+  margin-bottom: 16px;
+}
+
+.payables-month-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.payables-month-nav h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  text-transform: capitalize;
+}
+
+.payables-page .payables-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  margin-bottom: 16px;
+}
+
+.payables-metrics .v2-metric {
+  min-height: 96px;
+  gap: 8px;
+}
+
+.payables-count {
+  font-weight: 400;
+  color: var(--text-muted, #667085);
+}
+
+.payables-empty {
+  color: var(--text-muted, #667085);
+}

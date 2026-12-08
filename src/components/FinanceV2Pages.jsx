@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Plus, ReceiptText } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Plus, ReceiptText } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import {
   businessShare,
   mergeCashFlow,
   summarizeExpenses,
 } from "../lib/expenseMetrics";
+import { addIsoDays, isoInSaoPaulo, monthBounds } from "../lib/operationalCalendar";
 import { listInstallments } from "../services/data/financeRepository";
 import {
   createExpense,
@@ -213,6 +214,8 @@ export function AccountsPayablePage() {
     [open, setOpen] = useState(false),
     [saving, setSaving] = useState(false),
     [error, setError] = useState("");
+  const [month, setMonth] = useState(() => isoInSaoPaulo().slice(0, 7));
+  const [paying, setPaying] = useState(null);
   const [undated, setUndated] = useState([]);
   const [undatedError, setUndatedError] = useState(false);
   useEffect(() => {
@@ -262,12 +265,38 @@ export function AccountsPayablePage() {
       setSaving(false);
     }
   }
+  async function pay(row) {
+    setPaying(row.id);
+    setError("");
+    try {
+      await markExpensePaid(row.id, { paid_amount: row.amount });
+      await data.reload();
+    } catch (cause) {
+      setError(cause.message || "Não foi possível registrar o pagamento.");
+    } finally {
+      setPaying(null);
+    }
+  }
+
+  const today = isoInSaoPaulo();
+  const currentMonth = today.slice(0, 7);
+  const { start, end } = monthBounds(`${month}-01`);
+  const monthly = data.payables.filter((row) => row.due_date >= start && row.due_date <= end);
+  const pending = monthly.filter(isPayable);
+  const overdue = pending.filter((row) => row.due_date < today);
+  const paid = monthly.filter((row) => row.status === "paid");
+  const planned = monthly.filter(isUnconfirmed);
+  const cancelled = monthly.filter((row) => row.status === "cancelled");
+  const earlier = month === currentMonth
+    ? data.payables.filter((row) => row.due_date < start && isPayable(row))
+    : [];
+  const tableActions = { canWrite: canManageFinance, paying, onPaid: pay };
+
   return (
-    <div>
+    <div className="payables-page">
       <PageHeader
         eyebrow="Financeiro"
         title="Contas a pagar"
-        description="Entrada única para softwares, prestadores, infraestrutura e despesas recorrentes ou variáveis."
         actions={
           canManageFinance && (
             <button className="button" onClick={() => setOpen(!open)}>
@@ -440,54 +469,87 @@ export function AccountsPayablePage() {
           </button>
         </form>
       )}
+      <div className="payables-month-nav">
+        <button type="button" className="button secondary small" aria-label="Mês anterior"
+          onClick={() => setMonth(addIsoDays(start, -1).slice(0, 7))}>
+          <ChevronLeft size={18} />
+        </button>
+        <h2 aria-live="polite">{new Intl.DateTimeFormat("pt-BR", {
+          month: "long", year: "numeric", timeZone: "UTC",
+        }).format(new Date(`${start}T12:00:00Z`))}</h2>
+        <button type="button" className="button secondary small" aria-label="Próximo mês"
+          onClick={() => setMonth(addIsoDays(end, 1).slice(0, 7))}>
+          <ChevronRight size={18} />
+        </button>
+        <button type="button" className="button secondary small" onClick={() => setMonth(currentMonth)}
+          disabled={month === currentMonth}>Mês atual</button>
+      </div>
+      {data.loading && <p role="status">Carregando contas…</p>}
+      {!data.loading && !data.error && (
+        <>
+          <div className="v2-metrics payables-metrics">
+            <Metric label="Falta pagar no mês" value={money(sumPayables(pending, remainingPayable))} />
+            <Metric label="Em atraso no mês" value={money(sumPayables(overdue, remainingPayable))} />
+            <Metric label="Já pago nas contas do mês" value={money(
+              sumPayables(paid, (row) => row.amount)
+              + sumPayables(monthly.filter((row) => ["pending", "partial", "overdue"].includes(row.status)), (row) => row.paid_amount),
+            )} />
+          </div>
+          <PayablesTable title="Vencidas no mês" rows={overdue} {...tableActions} />
+          <PayablesTable title="Próximos vencimentos do mês"
+            rows={pending.filter((row) => row.due_date >= today)} {...tableActions} />
+          {!pending.length && (
+            <p className="dashboard-panel payables-empty">Nenhuma conta confirmada em aberto neste mês.</p>
+          )}
+          <PayablesTable title={`Atrasos de meses anteriores · ${money(sumPayables(earlier, remainingPayable))}`}
+            rows={earlier} {...tableActions} />
+          <PayablesTable title="Pagas" rows={paid} />
+          <PayablesTable title="Planejadas ou em rascunho" rows={planned} />
+          <PayablesTable title="Canceladas" rows={cancelled} />
+        </>
+      )}
       {undatedError && <FeedbackMessage type="error">Não foi possível carregar as despesas sem vencimento.</FeedbackMessage>}
       {undated.length > 0 && (
         <section className="dashboard-panel">
           <h2>Despesas com vencimento a confirmar</h2>
-          <table>
-            <thead><tr><th>Despesa</th><th>Escopo</th><th>Valor</th></tr></thead>
-            <tbody>{undated.map((row) => (
-              <tr key={row.id}>
-                <td>{row.name}</td>
-                <td>{({ business: "Mugô", household: "Casa", private: "Privado" })[row.financial_scope]}</td>
-                <td>{money(row.total_amount)}</td>
-              </tr>
-            ))}</tbody>
-          </table>
+          <div className="table-scroll">
+            <table className="report-table">
+              <thead><tr><th>Despesa</th><th>Escopo</th><th>Valor</th></tr></thead>
+              <tbody>{undated.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.name}</td>
+                  <td>{expenseScope(row)}</td>
+                  <td>{money(row.total_amount)}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
         </section>
       )}
-      <PayablesTable
-        rows={data.payables}
-        hasUndated={undated.length > 0}
-        canWrite={canManageFinance}
-        onCreate={() => setOpen(true)}
-        onPaid={async (row) => {
-          await markExpensePaid(row.id, { paid_amount: row.amount });
-          data.reload();
-        }}
-      />
     </div>
   );
 }
-function PayablesTable({ rows, hasUndated, canWrite, onPaid, onCreate }) {
-  if (!rows.length && hasUndated) return null;
-  if (!rows.length)
-    return (
-      <section className="dashboard-panel compact-empty-state">
-        <strong>Nenhuma conta cadastrada</strong>
-        <p>
-          Cadastre aqui softwares, prestadores, infraestrutura e qualquer outra
-          despesa da Mugô.
-        </p>
-        {canWrite && (
-          <button className="button" onClick={onCreate}>
-            Cadastrar primeira conta
-          </button>
-        )}
-      </section>
-    );
+
+const remainingPayable = (row) => Math.max(Number(row.amount) - Number(row.paid_amount || 0), 0);
+const isUnconfirmed = (row) => row.status === "draft"
+  || (row.expenses?.launch_type === "planned" && !["paid", "cancelled"].includes(row.status));
+const isPayable = (row) =>
+  ["pending", "partial", "overdue"].includes(row.status) && row.expenses?.launch_type !== "planned";
+const sumPayables = (rows, amount) => rows.reduce((total, row) => total + Number(amount(row) || 0), 0);
+const expenseScope = (expense) => ({
+  business: "Mugô", household: "Casa", personal: "Casa", shared: "Compartilhada",
+  private: "Privado", pending_review: "A revisar",
+})[expense?.area === "shared" ? "shared" : expense?.financial_scope || expense?.scope] || "—";
+const payableStatus = {
+  draft: "Rascunho", pending: "Pendente", partial: "Paga em parte", paid: "Paga",
+  overdue: "Vencida", cancelled: "Cancelada",
+};
+
+function PayablesTable({ title, rows, canWrite, paying, onPaid }) {
+  if (!rows.length) return null;
   return (
     <section className="dashboard-panel">
+      <h2>{title} <small className="payables-count">({rows.length})</small></h2>
       <div className="table-scroll">
         <table className="report-table">
           <thead>
@@ -495,36 +557,34 @@ function PayablesTable({ rows, hasUndated, canWrite, onPaid, onCreate }) {
               <th>Conta</th>
               <th>Vencimento</th>
               <th>Escopo</th>
-              <th>Valor</th>
-              <th>Mugô</th>
+              <th>Valor total</th>
+              {onPaid && <th>Em aberto</th>}
+              <th>Parte da Mugô</th>
               <th>Status</th>
-              <th />
+              {canWrite && <th>Ação</th>}
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.id}>
                 <td>
-                  <strong>{row.expenses?.name}</strong>
-                  <small>
-                    {row.expenses?.supplier_name || "Fornecedor não informado"}
-                  </small>
+                  <strong>{row.expenses?.name || "Conta sem descrição"}</strong>
+                  {row.expenses?.supplier_name && <small>{row.expenses.supplier_name}</small>}
                 </td>
                 <td>{date(row.due_date)}</td>
-                <td>{row.expenses?.scope}</td>
+                <td>{expenseScope(row.expenses)}</td>
                 <td>{money(row.amount)}</td>
+                {onPaid && <td><strong>{money(remainingPayable(row))}</strong></td>}
                 <td>{money(row.business_amount)}</td>
-                <td>{row.status}</td>
-                <td>
-                  {canWrite && row.status !== "paid" && (
-                    <button
-                      className="button secondary small"
-                      onClick={() => onPaid(row)}
-                    >
-                      Marcar paga
+                <td>{row.expenses?.launch_type === "planned" && isUnconfirmed(row) ? "Planejada" : payableStatus[row.status]}</td>
+                {canWrite && (
+                  <td>
+                    <button className="button secondary small" disabled={paying !== null}
+                      onClick={() => onPaid(row)}>
+                      {paying === row.id ? "Registrando…" : "Marcar como paga"}
                     </button>
-                  )}
-                </td>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -533,6 +593,7 @@ function PayablesTable({ rows, hasUndated, canWrite, onPaid, onCreate }) {
     </section>
   );
 }
+
 
 export function RecurringAccountsPage({ onNavigate }) {
   return (
