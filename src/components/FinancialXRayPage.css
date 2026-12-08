@@ -148,3 +148,27 @@
 .xray-period-note { margin: -4px 0 0; font-size: 13px; color: var(--warning); }
 .xray-period > span { color: var(--text-secondary) !important; }
 .xray-history .planned { background: #fdf8f0; }
+
+/* Teto do mês */
+.xray-caps-flag { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 99px; }
+.xray-caps-flag.over { background: #fdecea; color: var(--danger); }
+.xray-caps-flag.ok { background: #e8f3ec; color: var(--success); }
+.xray-caps-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.xray-caps-list li { display: grid; grid-template-columns: minmax(150px, 1.2fr) 2fr 130px 150px; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); font-size: 14px; }
+.xray-caps-list li:last-child { border-bottom: 0; }
+.xray-caps-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.xray-caps-track { position: relative; height: 10px; background: var(--surface-muted); border-radius: 0 4px 4px 0; }
+.xray-caps-fill { display: block; height: 100%; background: var(--text-secondary); border-radius: 0 4px 4px 0; }
+.xray-caps-list li.over .xray-caps-fill { background: var(--danger); }
+.xray-caps-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text-primary); box-shadow: 0 0 0 1px var(--surface); }
+.xray-caps-status { display: grid; text-align: right; font-variant-numeric: tabular-nums; }
+.xray-caps-status small { font-size: 12px; display: inline-flex; justify-content: flex-end; align-items: center; gap: 3px; }
+.xray-caps-status small.neg { color: var(--danger); }
+.xray-caps-status small.pos { color: var(--success); }
+.xray-card label.xray-caps-limit { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.xray-card label.xray-caps-limit > span, .xray-card label.xray-caps-limit .xray-money > span { color: var(--text-muted); }
+.xray-caps-tip { margin: 0; font-size: 14px; }
+@media (max-width: 720px) {
+  .xray-caps-list li { grid-template-columns: 1fr auto; }
+  .xray-caps-track { grid-column: 1 / -1; order: 3; }
+}

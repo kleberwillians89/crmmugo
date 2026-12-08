@@ -165,3 +165,40 @@ export function forecastMonthView(forecast, month) {
     clients: clients.map((row) => ({ client: row.label, total: row.value, months: 1, active: true })),
   }
 }
+
+// ---- Teto de gastos: limite mensal por categoria, com alerta quando passa ----
+// Cada teto acha o gasto pelo nome: na categoria do extrato (meses reais) e na linha da previsão (meses futuros).
+const normalize = (text = '') => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+const matches = (name, keywords) => keywords.some((word) => new RegExp(`\\b${normalize(word)}`).test(normalize(name)))
+
+// Sem valores aqui (o repositório é público): os tetos de verdade ficam no Raio-X salvo no Supabase.
+export const DEFAULT_SPENDING_CAPS = [
+  { name: 'Mercado', keywords: ['mercado'], limit: 0 },
+  { name: 'FM', keywords: ['fm'], limit: 0 },
+  { name: 'Delivery e restaurantes', keywords: ['restaurante', 'delivery'], limit: 0 },
+]
+
+export const spendingCaps = (data) => data.spendingCaps || DEFAULT_SPENDING_CAPS
+
+// Quanto foi gasto em cada teto no período: real quando há extrato, previsto quando o mês é da previsão.
+export function capStatus(data, months) {
+  return spendingCaps(data).map((cap) => {
+    const perMonth = months.map((month) => {
+      const real = data.months.indexOf(month)
+      if (real >= 0) return { value: sum(data.expensesByMonth.filter((row) => matches(row.category, cap.keywords)).map((row) => row.values[real])), planned: false }
+      const index = data.forecast.months.indexOf(month)
+      if (index >= 0) return { value: sum(data.forecast.personalCosts.filter((line) => matches(line.name, cap.keywords)).map((line) => line.values[index])), planned: true }
+      return null
+    }).filter(Boolean)
+    const spent = perMonth.length ? round(sum(perMonth.map((row) => row.value)) / perMonth.length) : 0
+    const limit = Number(cap.limit) || 0
+    return { ...cap, limit, spent, gap: round(spent - limit), over: limit > 0 && spent > limit, planned: perMonth.length > 0 && perMonth.every((row) => row.planned) }
+  })
+}
+
+export function setSpendingCap(data, index, patch) {
+  const next = structuredClone(data)
+  next.spendingCaps = structuredClone(spendingCaps(data))
+  next.spendingCaps[index] = { ...next.spendingCaps[index], ...patch }
+  return next
+}

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
-import { FORECAST_GROUPS, addForecastLine, explainAverage, forecastTotals, isAssumption, removeForecastLine, setForecastValue, setHistoryValue, updateForecastLine } from '../lib/financialXRay'
+import { AlertTriangle, CheckCircle2, Plus, Trash2 } from 'lucide-react'
+import { FORECAST_GROUPS, addForecastLine, capStatus, explainAverage, forecastTotals, isAssumption, removeForecastLine, setForecastValue, setHistoryValue, setSpendingCap, updateForecastLine } from '../lib/financialXRay'
 
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -179,6 +179,50 @@ export function HistoryEditor({ data, onSave, label, month, onClose }) {
           </div>
         ))}
       </div>
+      {error && <p className="neg">{error}</p>}
+      <SaveBar dirty={dirty} saving={saving} onSave={save} onUndo={undo} />
+    </section>
+  )
+}
+
+// Teto do mês: limite editável para os gastos que mais dá para cortar, com alerta quando passa.
+export function SpendingCaps({ data, months, periodLabel, onSave }) {
+  const { draft, setDraft, dirty, saving, error, save, undo } = useDraft(data, onSave)
+  const rows = capStatus(draft, months)
+  const over = rows.filter((row) => row.over)
+  const extra = rows.reduce((total, row) => total + Math.max(row.gap, 0), 0)
+  const planned = rows.every((row) => row.planned)
+  return (
+    <section className="xray-card xray-caps">
+      <header className="xray-card-head">
+        <h2>Teto do mês</h2>
+        {rows.every((row) => row.limit <= 0)
+          ? <span className="xray-caps-flag">Defina um teto em cada linha</span>
+          : over.length > 0
+          ? <span className="xray-caps-flag over"><AlertTriangle size={15} aria-hidden /> {over.length} {over.length === 1 ? 'passou' : 'passaram'} do teto</span>
+          : <span className="xray-caps-flag ok"><CheckCircle2 size={15} aria-hidden /> Tudo dentro do teto</span>}
+      </header>
+      <p className="xray-muted">{planned ? `Comparando o teto com o previsto ${periodLabel}.` : `Comparando o teto com o gasto real ${periodLabel}.`} Mude o teto no campo da direita.</p>
+      <ul className="xray-caps-list">
+        {rows.map((row, index) => {
+          const top = Math.max(row.spent, row.limit, 1)
+          return (
+            <li key={index} className={row.over ? 'over' : ''}>
+              <span className="xray-caps-name">{row.name}{/SUPOSIÇÃO/i.test(row.assumption || '') && <em className="xray-tag warn" title={row.assumption}>teto sugerido</em>}</span>
+              <span className="xray-caps-track" title={`Gasto ${money(row.spent)} · teto ${money(row.limit)}`}>
+                <span className="xray-caps-fill" style={{ width: `${Math.max((row.spent / top) * 100, 1.5)}%` }} />
+                {row.limit > 0 && <span className="xray-caps-mark" style={{ left: `${(row.limit / top) * 100}%` }} aria-hidden />}
+              </span>
+              <span className="xray-caps-status">
+                <b>{money(row.spent)}</b>
+                {row.limit <= 0 ? <small>sem teto</small> : row.over ? <small className="neg"><AlertTriangle size={12} aria-hidden /> {money(row.gap)} acima</small> : <small className="pos">cabem mais {money(-row.gap)}</small>}
+              </span>
+              <label className="xray-caps-limit"><span>Teto</span><MoneyCell value={row.limit} label={`Teto de ${row.name}`} onChange={(next) => setDraft(setSpendingCap(draft, index, { limit: next, assumption: '' }))} /></label>
+            </li>
+          )
+        })}
+      </ul>
+      {extra > 0 && <p className="xray-caps-tip">Se ficarem dentro dos tetos, sobram <b>{money(extra)}</b> a mais por mês.</p>}
       {error && <p className="neg">{error}</p>}
       <SaveBar dirty={dirty} saving={saving} onSave={save} onUndo={undo} />
     </section>

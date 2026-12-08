@@ -96,3 +96,25 @@ test('mês só da previsão vira uma visão igual à do Resumo', async () => {
   assert.deepEqual(forecastMonthView(forecast, '2027-01').why.clients.map((row) => row.label), ['B'])
   assert.equal(forecastMonthView(forecast, '2026-11'), null)
 })
+
+test('teto de gastos: real nos meses com extrato, previsto nos futuros', async () => {
+  const { capStatus, setSpendingCap, spendingCaps } = await import('../src/lib/financialXRay.js')
+  const data = structuredClone(sample)
+  data.expensesByMonth.push({ group: 'Pessoal', category: 'FM', values: [900, 700] }, { group: 'Pessoal', category: 'Restaurantes, delivery', values: [100, 300] })
+  data.forecast.personalCosts = [{ name: 'Mercado', values: [3000] }, { name: 'Restaurantes e delivery', values: [500] }]
+  assert.equal(capStatus(data, ['2026-09'])[0].over, false) // sem teto definido, nunca alerta
+  data.spendingCaps = [
+    { name: 'Mercado', keywords: ['mercado'], limit: 2500 },
+    { name: 'FM', keywords: ['fm'], limit: 800 },
+    { name: 'Delivery', keywords: ['restaurante', 'delivery'], limit: 800 },
+  ]
+  const [mercado, fm, delivery] = capStatus(data, ['2026-09', '2026-10'])
+  assert.deepEqual([mercado.spent, fm.spent, delivery.spent], [300, 800, 200])
+  assert.equal(fm.over, false)
+  const dez = capStatus(data, ['2026-12'])
+  assert.deepEqual(dez.map((row) => [row.spent, row.over, row.planned]), [[3000, true, true], [0, false, true], [500, false, true]])
+  const edited = setSpendingCap(data, 1, { limit: 600 })
+  assert.equal(spendingCaps(data)[1].limit, 800)
+  assert.equal(spendingCaps(sample)[1].limit, 0)
+  assert.equal(capStatus(edited, ['2026-09'])[1].over, true)
+})
