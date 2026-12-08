@@ -534,25 +534,20 @@ export function AccountsPayablePage() {
       {data.loading && <p role="status">Carregando contas…</p>}
       {!data.loading && !data.error && (
         <>
-          <div className="v2-metrics payables-metrics">
-            <Metric label="Falta pagar no mês" value={money(sumPayables(pending, remainingPayable))} />
-            <Metric label="Em atraso no mês" value={money(sumPayables(overdue, remainingPayable))} />
-            <Metric label="Já pago nas contas do mês" value={money(
-              sumPayables(paid, (row) => row.amount)
-              + sumPayables(monthly.filter((row) => ["pending", "partial", "overdue"].includes(row.status)), (row) => row.paid_amount),
-            )} />
-          </div>
+          <PayablesSummary
+            toPay={sumPayables(pending, remainingPayable)}
+            late={sumPayables(overdue, remainingPayable) + sumPayables(earlier, remainingPayable)}
+            paid={sumPayables(paid, (row) => row.amount) + sumPayables(monthly.filter((row) => ["pending", "partial", "overdue"].includes(row.status)), (row) => row.paid_amount)}
+            planned={sumPayables(planned, (row) => row.amount)} />
+          <PayablesTable title="Atrasadas de meses anteriores" rows={earlier} {...tableActions} />
           <PayablesTable title="Vencidas no mês" rows={overdue} {...tableActions} />
-          <PayablesTable title="Próximos vencimentos do mês"
-            rows={pending.filter((row) => row.due_date >= today)} {...tableActions} />
-          {!pending.length && (
-            <p className="dashboard-panel payables-empty">Nenhuma conta confirmada em aberto neste mês.</p>
+          <PayablesTable title="A pagar no mês" rows={pending.filter((row) => row.due_date >= today)} {...tableActions} />
+          {!pending.length && !planned.length && (
+            <p className="dashboard-panel payables-empty">Nenhuma conta em aberto neste mês.</p>
           )}
-          <PayablesTable title={`Atrasos de meses anteriores · ${money(sumPayables(earlier, remainingPayable))}`}
-            rows={earlier} {...tableActions} />
-          <PayablesTable title="Pagas" rows={paid} {...tableActions} />
-          <PayablesTable title="A validar" rows={planned} {...tableActions} requiresValidation />
-          <PayablesTable title="Canceladas" rows={cancelled} {...tableActions} />
+          <PayablesTable title="Planejadas (a confirmar)" rows={planned} {...tableActions} requiresValidation />
+          <PayablesTable title="Pagas" rows={paid} {...tableActions} collapsed={paid.length > 6} />
+          <PayablesTable title="Canceladas" rows={cancelled} {...tableActions} collapsed />
         </>
       )}
       {undatedError && <FeedbackMessage type="error">Não foi possível carregar as despesas sem vencimento.</FeedbackMessage>}
@@ -577,6 +572,24 @@ export function AccountsPayablePage() {
   );
 }
 
+// Resumo do mês no estilo do Raio-X: quanto já foi pago do total e o que ainda falta.
+function PayablesSummary({ toPay, late, paid, planned }) {
+  const total = toPay + paid;
+  const pct = total > 0 ? Math.min((paid / total) * 100, 100) : 0;
+  return (
+    <section className="dashboard-panel payables-summary">
+      <div className="payables-summary-main">
+        <span>Já pago</span>
+        <b>{money(paid)} <small>de {money(total)}</small></b>
+        <span className="payables-summary-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
+      </div>
+      <div><span>Falta pagar</span><b>{money(toPay)}</b></div>
+      <div className={late > 0 ? "late" : ""}><span>Em atraso</span><b>{money(late)}</b></div>
+      <div><span>Planejadas a confirmar</span><b>{money(planned)}</b></div>
+    </section>
+  );
+}
+
 const remainingPayable = (row) => Math.max(Number(row.amount) - Number(row.paid_amount || 0), 0);
 const isUnconfirmed = (row) => row.status === "draft"
   || (row.expenses?.launch_type === "planned" && !row.confirmed_for_payment_at && !["paid", "cancelled"].includes(row.status));
@@ -587,65 +600,48 @@ const expenseScope = (expense) => ({
   business: "Mugô", household: "Casa", personal: "Casa", shared: "Compartilhada",
   private: "Privado", pending_review: "A revisar",
 })[expense?.area === "shared" ? "shared" : expense?.financial_scope || expense?.scope] || "—";
-const payableStatus = {
-  draft: "Rascunho", pending: "Pendente", partial: "Paga em parte", paid: "Paga",
-  overdue: "Vencida", cancelled: "Cancelada",
-};
 
-function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidation, installmentEdit, setInstallmentEdit, onSaveInstallment }) {
+function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidation, installmentEdit, setInstallmentEdit, onSaveInstallment, collapsed = false, total = null }) {
+  const [open, setOpen] = useState(!collapsed);
   if (!rows.length) return null;
-  const showOutstanding = !requiresValidation && rows.some((row) => isPayable(row));
+  const sum = total ?? sumPayables(rows, (row) => (row.status === "paid" ? row.amount : isPayable(row) ? remainingPayable(row) : row.amount));
   return (
-    <section className="dashboard-panel">
-      <h2>{title} <small className="payables-count">({rows.length})</small></h2>
-      {requiresValidation && <p>Valide a parcela para incluir o valor em aberto no mês. Se já pagou, registre o pagamento aqui.</p>}
-      <div className="table-scroll">
-        <table className="report-table">
-          <thead>
-            <tr>
-              <th>Conta</th>
-              <th>Vencimento</th>
-              <th>Escopo</th>
-              <th>Valor total</th>
-              {showOutstanding && <th>Em aberto</th>}
-              <th>Parte da Mugô</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td>
-                  <strong>{row.expenses?.name || "Conta sem descrição"}</strong>
-                  {row.expenses?.supplier_name && <small>{row.expenses.supplier_name}</small>}
-                  {canWrite && requiresValidation && (
-                    <button type="button" className="button secondary small payables-mark-paid"
-                      disabled={paying !== null || installmentEdit?.id === row.id} onClick={() => onPaid(row, "validate")}>
-                      Validar conta
-                    </button>
-                  )}
-                  {canWrite && !["paid", "cancelled"].includes(row.status) && (
-                    <button type="button" className="button secondary small payables-mark-paid"
-                      disabled={paying !== null || installmentEdit?.id === row.id} onClick={() => onPaid(row, "pay")}
-                      aria-label={`Marcar como paga: ${row.expenses?.name || "Conta sem descrição"} (${date(row.due_date)})`}>
-                      <Check size={14} aria-hidden="true" />
-                      {paying === row.id ? "Registrando…" : "Marcar como paga"}
-                    </button>
-                  )}
-                  {canWrite && (
-                    <button type="button" className="button secondary small payables-mark-paid"
-                      disabled={paying !== null || installmentEdit?.id === row.id}
-                      onClick={() => onPaid(row, row.status === "cancelled" ? "restore"
-                        : row.status === "paid" || Number(row.paid_amount) > 0 ? "undoPayment" : "cancel")}>
-                      {row.status === "cancelled" ? "Restaurar conta"
-                        : row.status === "paid" || Number(row.paid_amount) > 0 ? "Desfazer pagamento" : "Cancelar conta"}
-                    </button>
-                  )}
-                </td>
-                <td>{date(row.due_date)}</td>
-                <td>{expenseScope(row.expenses)}</td>
-                <td>
-                  {installmentEdit?.id === row.id ? (
+    <section className="dashboard-panel payables-list-card">
+      <header className="payables-list-head">
+        <button type="button" className="payables-list-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <ChevronRight size={16} aria-hidden="true" className={open ? "open" : ""} />
+          <h2>{title} <small className="payables-count">({rows.length})</small></h2>
+        </button>
+        <b>{money(sum)}</b>
+      </header>
+      {open && requiresValidation && <p className="payables-list-note">Contas planejadas: confirme quando a conta chegar, ou marque direto como paga.</p>}
+      {open && (
+        <ul className="payables-list">
+          {rows.map((row) => {
+            const name = row.expenses?.name || "Conta sem descrição";
+            const isPaid = row.status === "paid";
+            const isCancelled = row.status === "cancelled";
+            const busy = paying !== null || installmentEdit?.id === row.id;
+            const late = isPayable(row) && row.due_date < isoInSaoPaulo();
+            return (
+              <li key={row.id} className={`${isPaid ? "paid" : ""} ${isCancelled ? "cancelled" : ""}`}>
+                {canWrite && !isCancelled ? (
+                  <button type="button" role="checkbox" aria-checked={isPaid} className="payables-check" disabled={busy}
+                    aria-label={isPaid ? `Desfazer pagamento: ${name} (${date(row.due_date)})` : `Marcar como paga: ${name} (${date(row.due_date)})`}
+                    onClick={() => onPaid(row, isPaid || Number(row.paid_amount) > 0 ? "undoPayment" : "pay")}>
+                    {isPaid && <Check size={15} aria-hidden="true" />}
+                  </button>
+                ) : <span className="payables-check-space" />}
+                <div className="payables-main">
+                  <strong>{name}</strong>
+                  <small>
+                    <span className={late ? "late" : ""}>{late ? "venceu" : "vence"} {date(row.due_date)}</span>
+                    <em className="payables-tag">{expenseScope(row.expenses)}</em>
+                    {row.expenses?.launch_type === "planned" && isUnconfirmed(row) && <em className="payables-tag planned">planejada</em>}
+                    {row.status === "partial" && <em className="payables-tag">paga em parte</em>}
+                    {row.expenses?.supplier_name && <span>{row.expenses.supplier_name}</span>}
+                  </small>
+                  {installmentEdit?.id === row.id && (
                     <form className="payables-amount-edit" onSubmit={(event) => onSaveInstallment(event, row)}>
                       <label>
                         Valor real (R$)
@@ -658,7 +654,7 @@ function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidati
                         <input type="date" required value={installmentEdit.dueDate} disabled={paying !== null}
                           onChange={(event) => setInstallmentEdit({ ...installmentEdit, dueDate: event.target.value, error: "" })} />
                       </label>
-                      {row.status === "paid" && <small>O valor pago também será corrigido.</small>}
+                      {isPaid && <small>O valor pago também será corrigido.</small>}
                       {installmentEdit.error && <small role="alert">{installmentEdit.error}</small>}
                       <div className="payables-amount-actions">
                         <button className="button small" disabled={paying !== null}>Salvar</button>
@@ -666,27 +662,35 @@ function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidati
                           onClick={() => setInstallmentEdit(null)}>Cancelar</button>
                       </div>
                     </form>
-                  ) : (
-                    <>
-                      {money(row.amount)}
-                      {canWrite && (
-                        <button type="button" className="button secondary small payables-mark-paid"
-                          disabled={paying !== null || Boolean(installmentEdit)}
-                          onClick={() => setInstallmentEdit({ id: row.id, value: Number(row.amount).toFixed(2).replace(".", ","), dueDate: row.due_date, error: "" })}>
-                          Editar conta
-                        </button>
-                      )}
-                    </>
                   )}
-                </td>
-                {showOutstanding && <td><strong>{money(remainingPayable(row))}</strong></td>}
-                <td>{money(row.business_amount)}</td>
-                <td>{row.expenses?.launch_type === "planned" && isUnconfirmed(row) ? "Planejada" : payableStatus[row.status]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                </div>
+                <div className="payables-value">
+                  <b>{money(row.amount)}</b>
+                  {row.status === "partial" && <small>falta {money(remainingPayable(row))}</small>}
+                  {paying === row.id && <small>Salvando…</small>}
+                </div>
+                {canWrite && (
+                  <div className="payables-row-actions">
+                    {requiresValidation && (
+                      <button type="button" className="link-button" disabled={busy} onClick={() => onPaid(row, "validate")}>Confirmar</button>
+                    )}
+                    <button type="button" className="link-button" disabled={paying !== null || Boolean(installmentEdit)}
+                      onClick={() => setInstallmentEdit({ id: row.id, value: Number(row.amount).toFixed(2).replace(".", ","), dueDate: row.due_date, error: "" })}>
+                      Editar
+                    </button>
+                    {!isPaid && (
+                      <button type="button" className="link-button" disabled={busy}
+                        onClick={() => onPaid(row, isCancelled ? "restore" : "cancel")}>
+                        {isCancelled ? "Restaurar" : "Cancelar"}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
