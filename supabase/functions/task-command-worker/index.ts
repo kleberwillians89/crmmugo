@@ -38,7 +38,7 @@ const formatRegisteredAt = (createdAt: string) => {
 // HELP nunca é fallback universal — reservado para pedidos explícitos de ajuda (ver GREETING_PATTERN/
 // HELP_PATTERN no parser). Texto livre não reconhecido recebe uma pergunta de esclarecimento genérica.
 const CLARIFY_TEXT = 'Não entendi esse comando. Pode me dizer de outro jeito o que você precisa?'
-const ALLOWED_INTENTS = new Set(['CREATE_TASK','LIST_TODAY','LIST_MINE','LIST_TEAM','LIST_OVERDUE','DAY_SUMMARY','WEEK_SUMMARY','PLAN_MY_DAY','COMPLETE_TASK','START_TASK','CANCEL_TASK','UPDATE_TASK_STATUS','MOVE_TASK','SET_PRIORITY','ASSIGN_TASK','LIST_WAITING_ATTENDANCE','ASSIGN_CONVERSATION','TAKE_CONVERSATION','PAUSE_AUTOMATION','RESUME_AUTOMATION','LIST_PENDING_CHARGES','ACTIVITY_START','ACTIVITY_COMPLETE','ACTIVITY_DATE_RESOLUTION','RECORD_DECISION','RECORD_OBSERVATION','RECORD_TIME','RECORD_PROPOSAL','UPDATE_PROPOSAL','ATTACH_PROPOSAL_FILE','FINANCIAL_EXPENSE_REQUEST','FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','CONFIRM_FINANCIAL','CANCEL_FINANCIAL','COLLECTION_ACTIVITY','COLLECTION_SEND','FOLLOW_UP','CLIENT_UPDATE','DOCUMENT','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_EXPENSES','QUERY_PENDING_CONFIRMATIONS','QUERY_WEEKLY_HOURS','GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','QUERY_RECEIVABLES_MONTH','QUERY_PAYABLES_MONTH','HELP'])
+const ALLOWED_INTENTS = new Set(['CREATE_TASK','LIST_TODAY','LIST_MINE','LIST_TEAM','LIST_OVERDUE','DAY_SUMMARY','WEEK_SUMMARY','PLAN_MY_DAY','COMPLETE_TASK','START_TASK','CANCEL_TASK','UPDATE_TASK_STATUS','MOVE_TASK','SET_PRIORITY','ASSIGN_TASK','LIST_WAITING_ATTENDANCE','ASSIGN_CONVERSATION','TAKE_CONVERSATION','PAUSE_AUTOMATION','RESUME_AUTOMATION','LIST_PENDING_CHARGES','ACTIVITY_START','ACTIVITY_COMPLETE','ACTIVITY_DATE_RESOLUTION','RECORD_DECISION','RECORD_OBSERVATION','RECORD_TIME','RECORD_PROPOSAL','UPDATE_PROPOSAL','ATTACH_PROPOSAL_FILE','FINANCIAL_EXPENSE_REQUEST','FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','CONFIRM_FINANCIAL','CANCEL_FINANCIAL','COLLECTION_ACTIVITY','COLLECTION_SEND','FOLLOW_UP','CLIENT_UPDATE','DOCUMENT','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_EXPENSES','QUERY_PENDING_CONFIRMATIONS','QUERY_WEEKLY_HOURS','GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','QUERY_RECEIVABLES_MONTH','QUERY_PAYABLES_MONTH','LIST_PAYABLES','UPDATE_PAYABLE','PAYABLE_REMINDERS','HELP'])
 // Comandos que expõem ou movimentam financeiro empresarial/comercial sensível: exigem admin ou manager.
 // Tarefas, atividades, horas, observações e solicitação de despesa continuam liberadas ao operador.
 const FINANCIAL_ADMIN_INTENTS = new Set(['FINANCIAL_RECEIPT_REQUEST','FREELANCE_INCOME_REQUEST','COLLECTION_SEND','COLLECTION_AMOUNT_EDIT','LIST_PENDING_CHARGES','RECORD_PROPOSAL','UPDATE_PROPOSAL','QUERY_OVERDUE_RECEIVABLES','QUERY_RECEIVED_TOTAL','QUERY_RECEIVABLES_MONTH','QUERY_EXPENSES'])
@@ -63,12 +63,13 @@ async function aiFallback(rawText: string, context: Record<string, unknown> = {}
   return ALLOWED_INTENTS.has(parsed.intent) ? { ...parsed, confidence: .65, parser: 'openai' } : null
 }
 
-async function sendReply(admin: any, event: any, message: string) {
+async function sendReply(admin: any, event: any, message: string, part = 0) {
+  const idempotencyKey = part ? `task-command:${event.id}:${part}` : `task-command:${event.id}`
   const token = Deno.env.get('META_ACCESS_TOKEN') || ''
   const connection = await admin.from('whatsapp_connections').select('phone_number_id').eq('id', event.connection_id).eq('organization_id', event.organization_id).single()
   if (connection.error) throw connection.error
   if (!token || !connection.data?.phone_number_id) throw Object.assign(new Error('Transporte Meta não configurado.'), { code: 'META_CONFIGURATION_MISSING' })
-  const prior = await admin.from('whatsapp_messages').select('provider_message_id').eq('connection_id', event.connection_id).eq('idempotency_key', `task-command:${event.id}`).maybeSingle()
+  const prior = await admin.from('whatsapp_messages').select('provider_message_id').eq('connection_id', event.connection_id).eq('idempotency_key', idempotencyKey).maybeSingle()
   if (prior.error) throw prior.error
   if (prior.data?.provider_message_id) return prior.data.provider_message_id
   const response = await fetch(`https://graph.facebook.com/${Deno.env.get('GRAPH_API_VERSION') || 'v23.0'}/${connection.data.phone_number_id}/messages`, {
@@ -78,7 +79,7 @@ async function sendReply(admin: any, event: any, message: string) {
   })
   const body = await response.json().catch(() => ({}))
   if (!response.ok || !body?.messages?.[0]?.id) throw Object.assign(new Error(clean(body?.error?.message) || 'Falha ao responder pelo WhatsApp.'), { code: response.status >= 500 || response.status === 429 ? 'META_TEMPORARY_ERROR' : 'META_SEND_FAILED' })
-  const saved = await admin.from('whatsapp_messages').insert({ organization_id: event.organization_id, connection_id: event.connection_id, conversation_id: event.conversation_id, provider_message_id: body.messages[0].id, idempotency_key: `task-command:${event.id}`, direction: 'out', message_type: 'text', status: 'accepted', text_content: message, sent_at: new Date().toISOString() })
+  const saved = await admin.from('whatsapp_messages').insert({ organization_id: event.organization_id, connection_id: event.connection_id, conversation_id: event.conversation_id, provider_message_id: body.messages[0].id, idempotency_key: idempotencyKey, direction: 'out', message_type: 'text', status: 'accepted', text_content: message, sent_at: new Date().toISOString() })
   if (saved.error && saved.error.code !== '23505') throw saved.error
   return body.messages[0].id
 }
@@ -211,11 +212,39 @@ async function offerReserveAfterIncome(admin:any,event:any,amount:number,source:
   }catch{return null}
 }
 
+const payableColumns = 'id,amount,paid_amount,paid_at,status,due_date,confirmed_for_payment_at,expenses!inner(name,financial_scope,deleted_at,launch_type)'
+const openExpenseStatuses = ['pending', 'partial', 'overdue']
+const paymentDate = (day: string) => day.split('-').reverse().join('/')
+const payableLabel = (row: any) => `${row.expenses.name} · ${SCOPE_LABEL[row.expenses.financial_scope]} · vence ${paymentDate(row.due_date)}`
+
+async function expenseRows(admin: any, org: string, scopes: string[], filter: (query: any) => any) {
+  const rows: any[] = []
+  const pageSize = 500
+  for (let offset = 0; ; offset += pageSize) {
+    const query = admin.from('expense_installments').select(payableColumns).eq('organization_id', org)
+      .is('expenses.deleted_at', null).in('expenses.financial_scope', scopes)
+    const result = await filter(query).order('due_date').order('id').range(offset, offset + pageSize - 1)
+    if (result.error) throw result.error
+    rows.push(...result.data)
+    if (result.data.length < pageSize) return rows
+  }
+}
+
+async function canConfirmPayable(admin: any, event: any) {
+  const profile = await actorProfile(admin, event)
+  if (!profile || profile.role === 'accountant') return false
+  if (profile.role === 'admin') return true
+  const permission = await admin.from('financial_permissions').select('allowed').eq('organization_id', event.organization_id)
+    .eq('profile_id', profile.id).eq('permission', 'finance.confirm_expense').maybeSingle()
+  if (permission.error) throw permission.error
+  return permission.data?.allowed ?? ['manager', 'finance'].includes(profile.role)
+}
+
 async function payablesFor(admin:any,event:any,period:string,scopes:string[]){
   const [py,pm]=period.split('-').map(Number),nextMonth=pm===12?`${py+1}-01-01`:`${py}-${String(pm+1).padStart(2,'0')}-01`
-  const rows=await admin.from('expense_installments').select('amount,paid_amount,status,due_date,reference_month,expenses(name,financial_scope,deleted_at)').eq('organization_id',event.organization_id).lt('due_date',nextMonth).neq('status','cancelled').limit(3000)
+  const rows=await admin.from('expense_installments').select('amount,paid_amount,status,due_date,reference_month,confirmed_for_payment_at,expenses(name,financial_scope,deleted_at,launch_type)').eq('organization_id',event.organization_id).lt('due_date',nextMonth).neq('status','cancelled').limit(3000)
   if(rows.error)throw rows.error
-  return summarizePayables(rows.data||[],period,today(),scopes)
+  return summarizePayables((rows.data||[]).filter((row:any) => row.status === 'paid' || (row.status !== 'draft' && (row.expenses?.launch_type !== 'planned' || row.confirmed_for_payment_at))),period,today(),scopes)
 }
 async function allowedScopes(admin:any,event:any){
   const scopes:string[]=[]
@@ -535,6 +564,32 @@ async function execute(admin: any, event: any, command: any) {
   }
   // Cancelamento tem prioridade sobre qualquer contexto pendente na sessão (expense/activity/task
   // aguardando dados) — sem isso o usuário ficava preso a um fluxo incompleto sem saída explícita.
+  if (['CONFIRM_FINANCIAL','CANCEL_FINANCIAL'].includes(command.intent) && event.session?.pending_action === 'confirm_payable') {
+    if (command.intent === 'CANCEL_FINANCIAL') {
+      await clearAssistantSession(admin, event)
+      return 'Confirmação cancelada.'
+    }
+    if (!(await canConfirmPayable(admin, event))) return 'Seu perfil não pode alterar pagamentos de contas.'
+    const scopes = await allowedScopes(admin, event)
+    if (!scopes.length) return 'Seu perfil não tem acesso às contas.'
+    const [row] = await expenseRows(admin, org, scopes, query => query.eq('id', event.session.pending_entity_id))
+    if (!row) { await clearAssistantSession(admin, event); return 'Essa conta não está disponível.' }
+    const { unpaid, original_status, original_paid_amount } = event.session.context
+    if (row.status !== original_status || Number(row.paid_amount) !== Number(original_paid_amount)) {
+      await clearAssistantSession(admin, event)
+      return 'A conta mudou desde a solicitação. Consulte o status atual antes de tentar de novo.'
+    }
+    const patch = unpaid
+      ? { status: row.due_date < today() ? 'overdue' : 'pending', paid_amount: 0, paid_at: null, payment_method: null }
+      : { status: 'paid', paid_amount: row.amount, paid_at: new Date().toISOString(), confirmed_for_payment_at: new Date().toISOString() }
+    const updated = await admin.from('expense_installments').update(patch).eq('id', row.id).eq('organization_id', org)
+      .eq('status', original_status).eq('paid_amount', original_paid_amount).select('id').maybeSingle()
+    if (updated.error) throw updated.error
+    await clearAssistantSession(admin, event)
+    if (!updated.data) return 'A conta foi atualizada ao mesmo tempo. Consulte o status atual.'
+    await recordEvent(admin,event,'financial_payable_updated','Pagamento de conta atualizado',payableLabel(row),{installment_id:row.id,status:patch.status})
+    return `${payableLabel(row)} · ${unpaid ? 'em aberto' : 'paga'} ✓`
+  }
   if(command.intent==='CANCEL_FINANCIAL'&&event.session?.active_intent&&event.session.active_intent!=='COLLECTION_SEND'){
     await clearAssistantSession(admin,event)
     return 'Combinado, cancelei isso. Nada foi registrado.'
@@ -900,7 +955,7 @@ async function execute(admin: any, event: any, command: any) {
     const prior=await admin.from('financial_command_confirmations').select('id,amount,description,status').eq('organization_id',org).eq('team_member_id',event.team_member_id).eq('status','pending').gt('expires_at',new Date().toISOString()).maybeSingle()
     if(prior.error)throw prior.error
     if(prior.data)return{status:'confirmation_required',reply:`Já existe uma confirmação pendente: registrar ${brl(Number(prior.data.amount))} em ${prior.data.description}? Responda “sim” ou “não”.`}
-    const inserted=await admin.from('financial_command_confirmations').insert({organization_id:org,command_event_id:event.id,team_member_id:event.team_member_id,amount:command.amount,description:clean(command.description||command.category_name||'Despesa'),category_name:clean(command.category_name||'')||null,action_type:'expense',payload:{financial_scope:expenseScope,date:command.due_date&&command.due_date<=today()?command.due_date:today()}}).select('id').single()
+    const inserted=await admin.from('financial_command_confirmations').insert({organization_id:org,command_event_id:event.id,team_member_id:event.team_member_id,amount:command.amount,description:clean(command.description||command.category_name||'Despesa'),category_name:clean(command.category_name||'')||null,action_type:'expense',payload:{financial_scope:expenseScope,paid:/\b(?:gastei|gastamos|paguei|pagamos|comprei|compramos)\b/.test(foldText(command.raw_text || event.raw_text)) && await canConfirmPayable(admin,event),date:command.due_date&&command.due_date<=today()?command.due_date:today()}}).select('id').single()
     if(inserted.error)throw inserted.error
     await recordEvent(admin,event,'financial_confirmation_requested','Confirmação financeira solicitada',event.raw_text,{confirmation_id:inserted.data.id,amount:command.amount})
     const spentOn=command.due_date&&command.due_date<today()?` em ${command.due_date.slice(8,10)}/${command.due_date.slice(5,7)}`:''
@@ -957,12 +1012,14 @@ async function execute(admin: any, event: any, command: any) {
     let expense=await admin.from('expenses').select('id').eq('organization_id',org).eq('import_key',importKey).maybeSingle();if(expense.error)throw expense.error
     const confirmedScope=['household','private'].includes(pending.data.payload?.financial_scope)?pending.data.payload.financial_scope:'business',isBusiness=confirmedScope==='business'
     if(!isBusiness&&!(await canActorUseScope(admin,event,confirmedScope)))return `Seu perfil não pode lançar despesas ${scopeName(confirmedScope)}.`
+    const alreadyPaid = pending.data.payload?.paid === true && await canConfirmPayable(admin,event)
+    const paymentFields = alreadyPaid ? {status:'paid',paid_amount:pending.data.amount,paid_at:`${expenseDate}T12:00:00-03:00`} : {status:'pending'}
     if(!expense.data){expense=await admin.from('expenses').insert({organization_id:org,name:pending.data.description,category_id:categoryId,scope:isBusiness?'business':confirmedScope==='household'?'shared':'personal',area:isBusiness?'business':'household',financial_scope:confirmedScope,total_amount:pending.data.amount,business_percentage:isBusiness?100:0,recurrence_type:'once',start_date:expenseDate,due_day:Number(expenseDate.slice(-2)),status:'pending',validated:false,created_by:event.team_member?.auth_profile_id||null,import_key:importKey,notes:'Registrada por comando interno com confirmação explícita.'}).select('id').single();if(expense.error)throw expense.error}
-    const installment=await admin.from('expense_installments').upsert({organization_id:org,expense_id:expense.data.id,reference_month:`${expenseDate.slice(0,7)}-01`,installment_number:1,due_date:expenseDate,amount:pending.data.amount,business_amount:isBusiness?pending.data.amount:0,status:'pending',idempotency_key:importKey},{onConflict:'organization_id,expense_id,reference_month,installment_number',ignoreDuplicates:true});if(installment.error)throw installment.error
+    const installment=await admin.from('expense_installments').upsert({organization_id:org,expense_id:expense.data.id,reference_month:`${expenseDate.slice(0,7)}-01`,installment_number:1,due_date:expenseDate,amount:pending.data.amount,business_amount:isBusiness?pending.data.amount:0,...paymentFields,idempotency_key:importKey},{onConflict:'organization_id,expense_id,reference_month,installment_number',ignoreDuplicates:true});if(installment.error)throw installment.error
     const confirmed=await admin.from('financial_command_confirmations').update({status:'confirmed',expense_id:expense.data.id,confirmed_at:new Date().toISOString(),resolution_command_event_id:event.id}).eq('id',pending.data.id).eq('status','pending');if(confirmed.error)throw confirmed.error
     await recordEvent(admin,event,'financial_expense_confirmed','Despesa confirmada',pending.data.description,{confirmation_id:pending.data.id,expense_id:expense.data.id,amount:pending.data.amount})
     event.entity_type='expenses';event.entity_id=expense.data.id
-    return `Registrado ✓\n${pending.data.description} — ${brl(Number(pending.data.amount))}${isBusiness?'':` (${SCOPE_LABEL[confirmedScope]})`}.`
+    return `Registrado${alreadyPaid ? ' como pago' : ''} ✓\n${pending.data.description} — ${brl(Number(pending.data.amount))}${isBusiness?'':` (${SCOPE_LABEL[confirmedScope]})`}.`
   }
   if(command.intent==='LIST_MINE'){
     // "Quais minhas tarefas amanhã?" já chega com due_date resolvido pelo parser — sem isso, a consulta
@@ -1071,6 +1128,57 @@ async function execute(admin: any, event: any, command: any) {
     if (rows.error) throw rows.error
     if (!rows.data?.length) return 'Ninguém está devendo no momento.'
     return `Hoje temos ${rows.data.length} cliente${rows.data.length===1?'':'s'} com valores em aberto.\n\n${rows.data.map((item: any) => `${item.clients?.company_name || 'Cliente'} — ${brl(Number(item.amount) - Number(item.received_amount || 0))} vencido`).join('\n')}\n\nQuer que eu abra as vencidas primeiro?`
+  }
+  if (command.intent === 'PAYABLE_REMINDERS') {
+    const profile = await actorProfile(admin, event)
+    if (profile?.role !== 'admin') return 'Os lembretes financeiros estão disponíveis para administradores.'
+    const subscription = admin.from('payable_reminder_subscriptions')
+    const result = command.enabled
+      ? await subscription.upsert({ organization_id:org, team_member_id:event.team_member_id, conversation_id:event.conversation_id })
+      : await subscription.delete().eq('organization_id', org).eq('team_member_id', event.team_member_id)
+    if (result.error) throw result.error
+    return command.enabled ? 'Lembretes ativados para esta conversa. A partir das 8h de São Paulo, aviso sobre as contas confirmadas que vencem no dia quando o WhatsApp permite o envio.' : 'Lembretes de contas desativados.'
+  }
+  if (command.intent === 'LIST_PAYABLES') {
+    const scopes = await allowedScopes(admin, event)
+    if (!scopes.length) return 'Seu perfil não tem acesso às contas.'
+    const day = command.due_date
+    const period = receivablePeriod({ monthName: command.month_name, relative: command.period_relative }, today())
+    const [year, month] = period.split('-').map(Number)
+    const next = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10)
+    const candidates = await expenseRows(admin, org, scopes, query => {
+      query = command.paid ? query.eq('status', 'paid') : query.in('status', openExpenseStatuses)
+      return day ? query.eq('due_date', day) : query.gte('due_date', `${period}-01`).lt('due_date', next)
+    })
+    const rows = candidates.filter(row => command.paid || row.expenses.launch_type !== 'planned' || row.confirmed_for_payment_at)
+    const label = day ? paymentDate(day) : period.split('-').reverse().join('/')
+    const value = (row: any) => command.paid ? Number(row.amount) : Math.max(0, Number(row.amount) - Number(row.paid_amount || 0))
+    const total = rows.reduce((sum, row) => sum + value(row), 0)
+    return [
+      `*${command.paid ? 'Contas pagas' : 'Contas em aberto'} · ${label} · ${brl(total)}*`,
+      ...rows.map(row => `• ${payableLabel(row)} · ${brl(value(row))}`),
+      ...(!rows.length ? ['Nenhuma conta encontrada para esse vencimento.'] : []),
+    ].join('\n')
+  }
+  if (command.intent === 'UPDATE_PAYABLE') {
+    if (!(await canConfirmPayable(admin, event))) return 'Seu perfil não pode alterar pagamentos de contas.'
+    const scopes = await allowedScopes(admin, event)
+    if (!scopes.length) return 'Seu perfil não tem acesso às contas.'
+    const needle = foldText(command.subject_query)
+    const rows = await expenseRows(admin, org, scopes, query => {
+      query = query.in('status', [...openExpenseStatuses, 'draft', 'paid'])
+      return command.due_date ? query.eq('due_date', command.due_date) : query
+    })
+    const exact = rows.filter(row => foldText(row.expenses.name) === needle)
+    const matches = exact.length ? exact : rows.filter(row => needle && foldText(row.expenses.name).includes(needle))
+    const currentMonth = matches.filter(row => row.due_date.startsWith(today().slice(0, 7)))
+    const candidates = command.due_date || matches.length === 1 || currentMonth.length !== 1 ? matches : currentMonth
+    if (!candidates.length) return 'Não encontrei essa conta cadastrada. Envie o nome como aparece em Contas a pagar e, se souber, o vencimento.'
+    if (candidates.length !== 1) return `Encontrei mais de uma conta. Repita o pedido com o nome e a data do vencimento.\n${candidates.slice(0, 12).map(row => `• ${payableLabel(row)}`).join('\n')}`
+    const [row] = candidates
+    if (command.unpaid ? row.status !== 'paid' : row.status === 'paid') return `${payableLabel(row)} já consta como ${command.unpaid ? 'em aberto' : 'paga'}.`
+    await saveAssistantSession(admin,event,{state:'awaiting_confirmation',active_intent:'UPDATE_PAYABLE',context:{unpaid:command.unpaid,original_status:row.status,original_paid_amount:row.paid_amount},pending_action:'confirm_payable',pending_entity_type:'expense_installments',pending_entity_id:row.id})
+    return { status:'confirmation_required', reply:`${command.unpaid ? 'Reabrir' : 'Marcar como paga'}: ${payableLabel(row)} · ${brl(Number(row.amount))}? Responda “sim” ou “não”.` }
   }
   if (command.intent === 'QUERY_PAYABLES_MONTH') {
     const allowed=await allowedScopes(admin,event)
@@ -1486,7 +1594,7 @@ async function processEvent(admin: any, event: any) {
       || ['CONFIRM_FINANCIAL','CANCEL_FINANCIAL','SESSION_SELECTION_MULTI','BULK_COMPLETE_MINE','LIST_MINE','ACK_CONVERSATION','PROSPECT_DONE','PROSPECT_SKIP','PROSPECT_ACCEPTED','PROSPECT_REPLIED'].includes(command.intent)
       || command.intent==='COLLECTION_AMOUNT_EDIT'
       // Cofrinhos, cliente novo e gasto da casa têm parser próprio e sempre confirmam antes de gravar.
-      || (['GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','QUERY_RECEIVABLES_MONTH','QUERY_PAYABLES_MONTH'].includes(command.intent)&&Number(command.confidence)>=.95)
+      || (['GOAL_CONTRIBUTION_REQUEST','QUERY_RESERVES','NEW_LEAD','QUERY_RECEIVABLES_MONTH','QUERY_PAYABLES_MONTH','LIST_PAYABLES','UPDATE_PAYABLE','PAYABLE_REMINDERS'].includes(command.intent)&&Number(command.confidence)>=.95)
       || (command.intent==='FINANCIAL_EXPENSE_REQUEST'&&Number(command.confidence)>=.95&&Number(command.amount)>0&&clean(command.description||command.category_name)&&!/\s(?:e|tamb[eé]m)\s+(?:trabalhei|cria|crie|coloca|registra|marca|anota|recebi|terminei|finalizei|gastei|gastamos|paguei|pagamos)\b/iu.test(cleanedRaw))
       // Tarefa única, com título e data entendidos pelo parser: vai direto (o handler sempre pede confirmação
       // antes de gravar). Pedidos com mais de uma ação ("... e coloca pra Julia ...") continuam com a IA.
@@ -1683,7 +1791,12 @@ async function processEvent(admin: any, event: any) {
     const nextState=advanceConversationState(conversationState,{scope:conversationScope,understanding:secretaryPlan?.understanding,entities:verifiedEntities,actions:successfulActions,pending:secretaryPlan?.reply_mode==='clarify'?reply:null})
     await saveAssistantSession(admin,event,{state:event.session?.state||'idle',active_intent:event.session?.active_intent||null,context:{...(event.session?.context||{}),conversation_state:nextState},pending_action:event.session?.pending_action||null,pending_entity_type:event.session?.pending_entity_type||null,pending_entity_id:event.session?.pending_entity_id||null})
     event.result={...(event.result||{}),conversation_trace:conversationTrace({identityType:'internal',understanding:secretaryPlan?.understanding,state:conversationState,plannerStatus, path:processingPath,actions:secretaryPlan?.actions||[],results:outcome?.tool_call_results||{},response:reply,startedAt:turnStartedAt})}
-    const providerMessageId = await sendReply(admin, event, reply)
+    let providerMessageId: string | undefined
+    const parts = command.intent === 'LIST_PAYABLES' ? reply.match(/[\s\S]{1,3900}(?:\n|$)/g) || [reply] : [reply]
+    for (const [part, message] of parts.entries()) {
+      const sent = await sendReply(admin, event, message, part)
+      providerMessageId ||= sent
+    }
     await admin.from('task_command_events').update({ status: outcome?.status||'completed', parsed_command: secretaryPlan?{orchestrator:'internal_secretary',plan:secretaryPlan,commands:secretaryCommands}:command, entity_type: event.entity_type||null, entity_id: event.entity_id||null, result: { ...(event.result||{}),completed_tool_calls:outcome?.completed_tool_calls||event.result?.completed_tool_calls||[],pending_tool_calls:outcome?.pending_tool_calls||event.result?.pending_tool_calls||[],tool_call_results:outcome?.tool_call_results||event.result?.tool_call_results||{},processing_path:processingPath,reply,provider_message_id:providerMessageId }, processed_at: new Date().toISOString(), error_code: null, error_message: null }).eq('id', event.id)
     return true
   } catch (error: any) {
