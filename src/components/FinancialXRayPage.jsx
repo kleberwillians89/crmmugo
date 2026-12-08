@@ -154,8 +154,8 @@ export function FinancialXRayPage() {
                   <div><span>Paga: Mugô</span><b>{money(view.average.mugo)}</b></div>
                   <i aria-hidden>−</i>
                   <div><span>Paga: casa</span><b>{money(view.average.personal)}</b></div>
-                  <i aria-hidden>−</i>
-                  <div><span>Paga: Danilo</span><b>{money(view.average.partners)}</b></div>
+                  {view.average.partners > 0 && <><i aria-hidden>−</i>
+                  <div><span>Paga: Danilo</span><b>{money(view.average.partners)}</b></div></>}
                 </div>
                 <button className="link-button xray-why-toggle" aria-expanded={showWhy} onClick={() => setShowWhy(!showWhy)}>{showWhy ? 'Esconder a conta' : 'De onde vem esse valor? Ver a conta item por item'}</button>
                 {showWhy && <WhyBreakdown data={data} months={periodMonths} average={view.average} />}

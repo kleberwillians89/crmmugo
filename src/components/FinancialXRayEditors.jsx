@@ -80,10 +80,10 @@ export function WhyBreakdown({ data, months, average }) {
         <Column title="Entra" sign="+" total={average.revenue + average.family} rows={[...why.clients, ...(why.family ? [{ label: 'Ajuda da família', value: why.family }] : [])]} />
         <Column title="Paga: Mugô" sign="−" total={average.mugo} rows={why.mugo} />
         <Column title="Paga: casa" sign="−" total={average.personal} rows={top(why.house, 10)} />
-        <Column title="Paga: Danilo" sign="−" total={average.partners} rows={why.partners.map((row) => ({ ...row, label: 'Pagamentos ao Danilo' }))} />
+        {average.partners > 0 && <Column title="Paga: Danilo" sign="−" total={average.partners} rows={why.partners.map((row) => ({ ...row, label: 'Pagamentos ao Danilo' }))} />}
       </div>
       <p className="xray-why-sum">
-        {money(average.revenue + average.family)} − {money(average.mugo)} − {money(average.personal)} − {money(average.partners)} = <b className={average.balance < 0 ? 'neg' : 'pos'}>{average.balance < 0 ? 'falta' : 'sobra'} {money(Math.abs(average.balance))}</b>
+        {money(average.revenue + average.family)} − {money(average.mugo)} − {money(average.personal)}{average.partners > 0 ? ` − ${money(average.partners)}` : ''} = <b className={average.balance < 0 ? 'neg' : 'pos'}>{average.balance < 0 ? 'falta' : 'sobra'} {money(Math.abs(average.balance))}</b>
       </p>
     </div>
   )
@@ -159,7 +159,7 @@ export function HistoryEditor({ data, onSave, label, month, onClose }) {
     ['revenue', 'Entrou (por cliente)', draft.revenueByClient.map((row, index) => ({ index, name: row.client, value: row.values[monthIndex] }))],
     ['expense', 'Mugô', draft.expensesByMonth.map((row, index) => ({ index, name: row.category, group: row.group, value: row.values[monthIndex] })).filter((row) => row.group === 'Mugo')],
     ['expense', 'Casa', draft.expensesByMonth.map((row, index) => ({ index, name: row.category, group: row.group, value: row.values[monthIndex] })).filter((row) => ['Pessoal', 'Dívidas', 'Cartão', 'A identificar'].includes(row.group))],
-    ['expense', 'Danilo e família', draft.expensesByMonth.map((row, index) => ({ index, name: row.category, group: row.group, value: row.values[monthIndex] })).filter((row) => ['Sócios', 'Família'].includes(row.group))],
+    ['expense', 'Família e sócios', draft.expensesByMonth.map((row, index) => ({ index, name: row.category, group: row.group, value: row.values[monthIndex] })).filter((row) => ['Sócios', 'Família'].includes(row.group))],
   ]
   return (
     <section className="xray-card">
