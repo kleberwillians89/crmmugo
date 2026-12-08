@@ -56,3 +56,39 @@ export function expenseGap(row) {
   if (row.planned == null || row.real == null) return null
   return round(row.real - row.planned)
 }
+
+const HOUSE_GROUPS = ['Pessoal', 'Dívidas', 'Cartão', 'A identificar']
+const indexesOf = (data, months) => data.months.map((month, index) => (months.includes(month) ? index : -1)).filter((index) => index >= 0)
+
+// Média mensal por categoria num período, separada em Mugô, casa e sócios, do maior para o menor.
+export function categoryAverages(data, months) {
+  const indexes = indexesOf(data, months)
+  const rows = data.expensesByMonth.map((row) => ({
+    category: row.category.replace(/^(Mugo|Mugô|Dívida|Sócio Danilo): ?/i, ''),
+    group: row.group,
+    side: row.group === 'Mugo' ? 'mugo' : row.group === 'Sócios' ? 'partners' : HOUSE_GROUPS.includes(row.group) ? 'house' : null,
+    average: indexes.length ? round(sum(indexes.map((index) => row.values[index])) / indexes.length) : 0,
+  })).filter((row) => row.side && row.average > 0)
+  return rows.sort((a, b) => b.average - a.average)
+}
+
+// Itens que custam bem mais do que a planilha dizia (diferença >= limite).
+export function overBudget(data, limit = 300) {
+  return data.whereIsEachExpense
+    .map((row) => ({ ...row, gap: expenseGap(row) }))
+    .filter((row) => row.gap != null && row.gap >= limit && row.planned > 0)
+    .sort((a, b) => b.gap - a.gap)
+}
+
+// Clientes: total do período e se continuam na previsão.
+export function clientSummary(data) {
+  const active = new Set((data.forecast.revenue || []).filter((line) => sum(line.values) > 0).map((line) => line.name))
+  return data.revenueByClient.map((row) => ({ client: row.client, total: round(sum(row.values)), months: row.values.filter((value) => value > 0).length, active: active.has(row.client) }))
+    .sort((a, b) => b.total - a.total)
+}
+
+export const isAssumption = (text = '') => /SUPOSIÇÃO/i.test(text)
+
+export function forecastAssumptions(forecast) {
+  return ['revenue', 'mugoCosts', 'personalCosts'].flatMap((key) => (forecast[key] || []).filter((line) => isAssumption(line.assumption)).map((line) => ({ name: line.name, text: line.assumption.replace(/^.*?SUPOSIÇÃO:\s*/i, '') })))
+}

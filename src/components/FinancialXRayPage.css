@@ -1,40 +1,98 @@
 /* Raio-X financeiro — usa os tokens do tema Mugô. */
 .xray-page { display: grid; gap: 16px; }
-.xray-card { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow-card); display: grid; gap: 12px; }
-.xray-card header h2, .xray-empty h2 { margin: 0 0 4px; font-size: 16px; }
-.xray-card header p, .xray-empty p { margin: 0; color: var(--text-secondary); font-size: 13px; max-width: 760px; }
-.xray-card summary { cursor: pointer; font-weight: 600; }
+.xray-stack { display: grid; gap: 16px; }
+.xray-card { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 20px; box-shadow: var(--shadow-card); display: grid; gap: 12px; }
+.xray-card h2 { margin: 0; font-size: 16px; display: inline-flex; align-items: center; gap: 6px; }
+.xray-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.xray-muted { color: var(--text-muted); font-size: 13px; margin: 0; }
+.link-button { background: none; border: 0; padding: 0; color: var(--text-secondary); font-size: 13px; text-decoration: underline; cursor: pointer; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.neg { color: var(--danger); }
+.pos { color: var(--success); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-.xray-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-.xray-kpis article { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 14px 16px; display: grid; gap: 4px; box-shadow: var(--shadow-card); }
-.xray-kpis span { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
-.xray-kpis strong { font-family: var(--font-display); font-size: 24px; color: var(--text-primary); }
-.xray-kpis small { color: var(--text-secondary); font-size: 12px; }
-.xray-kpis .is-negative strong { color: var(--danger); }
-.xray-kpis .is-positive strong { color: var(--success); }
+.xray-tabs { display: flex; gap: 4px; flex-wrap: wrap; background: var(--surface-muted); padding: 4px; border-radius: var(--radius-md); width: fit-content; max-width: 100%; }
+.xray-tabs button { border: 0; background: none; padding: 8px 14px; border-radius: var(--radius-sm); font: inherit; font-size: 14px; color: var(--text-secondary); cursor: pointer; }
+.xray-tabs button.active { background: var(--surface); color: var(--text-primary); font-weight: 600; box-shadow: var(--shadow-card); }
 
-.xray-forecast-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
-.xray-forecast-summary div { background: var(--surface-muted); border-radius: var(--radius-md); padding: 10px 12px; display: grid; gap: 2px; font-size: 13px; color: var(--text-secondary); }
-.xray-forecast-summary b { text-transform: capitalize; color: var(--text-primary); }
-.xray-forecast-summary strong { font-size: 18px; margin-top: 4px; }
-.xray-forecast-summary .is-negative strong { color: var(--danger); }
-.xray-forecast-summary .is-positive strong { color: var(--success); }
+.xray-result { display: inline-flex; align-items: center; gap: 4px; font-size: 18px; font-family: var(--font-display); }
+.xray-result.big { font-size: 36px; }
+.xray-result.neg { color: var(--danger); }
+.xray-result.pos { color: var(--success); }
 
-.xray-table-wrap { overflow-x: auto; }
-.xray-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.xray-table th, .xray-table td { padding: 8px 10px; border-bottom: 1px solid var(--border-subtle); text-align: left; vertical-align: top; }
-.xray-table thead th { font-size: 12px; color: var(--text-muted); font-weight: 600; text-transform: capitalize; }
-.xray-table td span { display: block; }
-.xray-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.xray-table .neg { color: var(--danger); font-weight: 600; }
-.xray-table .pos { color: var(--success); font-weight: 600; }
-.xray-group th { background: var(--surface-muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); }
-.xray-subtotal td { font-weight: 600; background: var(--brand-soft); }
-.xray-result td { font-weight: 700; font-size: 14px; border-top: 2px solid var(--border-strong); }
+.xray-hero { gap: 8px; }
+.xray-equation { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
+.xray-equation div { background: var(--surface-muted); border-radius: var(--radius-md); padding: 8px 12px; display: grid; }
+.xray-equation span { font-size: 12px; color: var(--text-muted); }
+.xray-equation b { font-size: 16px; }
+.xray-equation i { font-style: normal; color: var(--text-muted); font-size: 18px; }
 
-.xray-note { display: block; color: var(--text-muted); font-size: 12px; margin-top: 2px; }
-.xray-note.is-assumption { color: var(--warning); }
-.xray-tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--surface-muted); color: var(--text-secondary); }
-.xray-tag.tag-mugo { background: var(--brand-soft); color: var(--text-primary); }
-.xray-tag.tag-dívidas { background: var(--mugo-red-soft); color: var(--danger); }
-.xray-list { margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 13px; display: grid; gap: 4px; }
+.xray-months { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.xray-months > div { background: var(--surface-muted); border-radius: var(--radius-md); padding: 12px 14px; display: grid; gap: 4px; }
+.xray-months small { color: var(--text-muted); font-size: 12px; }
+.xray-month-name { text-transform: capitalize; font-weight: 600; color: var(--text-primary); }
+
+.xray-alerts { list-style: none; margin: 0; padding: 0; display: grid; }
+.xray-alerts li { display: grid; grid-template-columns: minmax(140px, 1.2fr) 1.5fr auto; gap: 12px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); font-size: 14px; }
+.xray-alerts li:last-child { border-bottom: 0; }
+.xray-alerts b { text-align: right; white-space: nowrap; }
+.xray-alerts b:not(.pos) { color: var(--danger); }
+
+.xray-forecast { display: grid; font-size: 14px; }
+.xray-forecast-head, .xray-group summary, .xray-group-row, .xray-forecast-total { display: grid; grid-template-columns: minmax(160px, 2fr) repeat(3, minmax(90px, 1fr)); gap: 8px; padding: 10px 8px; align-items: center; }
+.xray-forecast-head { color: var(--text-muted); font-size: 12px; text-transform: capitalize; }
+.xray-group { border-top: 1px solid var(--border-subtle); }
+.xray-group summary { cursor: pointer; list-style: none; font-weight: 600; }
+.xray-group summary::-webkit-details-marker { display: none; }
+.xray-group-title { display: inline-flex; align-items: center; gap: 6px; }
+.xray-group-title svg { transition: transform .15s ease; transform: rotate(-90deg); }
+.xray-group[open] .xray-group-title svg { transform: none; }
+.xray-group-row { color: var(--text-secondary); padding-left: 30px; border-top: 1px dashed var(--border-subtle); }
+.xray-forecast-total { border-top: 2px solid var(--border-strong); font-weight: 700; font-size: 15px; }
+
+.xray-tag { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--surface-muted); color: var(--text-muted); margin-left: 6px; white-space: nowrap; }
+.xray-tag.warn { background: #fdf1e2; color: var(--warning); }
+.xray-tag.ok { background: #e8f3ec; color: var(--success); }
+
+.xray-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.xray-bars li { display: grid; grid-template-columns: minmax(150px, 1.3fr) 2fr 90px; gap: 12px; align-items: center; font-size: 14px; }
+.xray-bars-track { height: 10px; background: var(--surface-muted); border-radius: 0 4px 4px 0; }
+.xray-bars-fill { display: block; height: 100%; background: var(--text-secondary); border-radius: 0 4px 4px 0; }
+.xray-bars-fill.mugo { background: var(--mugo-red); }
+.xray-bars-value { text-align: right; font-variant-numeric: tabular-nums; }
+
+.xray-history { display: grid; font-size: 14px; }
+.xray-history > div { display: grid; grid-template-columns: 1fr repeat(3, minmax(100px, 1fr)); gap: 8px; padding: 10px 8px; border-bottom: 1px solid var(--border-subtle); }
+.xray-history-head { color: var(--text-muted); font-size: 12px; }
+.xray-history .partial { color: var(--text-muted); }
+.xray-list { margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 14px; display: grid; gap: 6px; }
+
+@media (max-width: 640px) {
+  .xray-alerts li { grid-template-columns: 1fr auto; }
+  .xray-alerts li > .xray-muted { grid-column: 1 / -1; grid-row: 2; }
+  .xray-bars li { grid-template-columns: 1fr 80px; }
+  .xray-bars-track { grid-column: 1 / -1; grid-row: 2; }
+  .xray-result.big { font-size: 28px; }
+}
+
+.xray-even { color: var(--text-muted); font-weight: 500; }
+.xray-alerts b.xray-even { color: var(--text-muted); }
+.xray-months > div b { font-size: 20px; }
+.xray-drop { display: grid; justify-items: center; gap: 6px; padding: 28px 16px; border: 2px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-muted); cursor: pointer; font: inherit; color: var(--text-primary); }
+.xray-drop:hover:not(:disabled) { border-color: var(--text-secondary); }
+.xray-drop:disabled { cursor: progress; opacity: .7; }
+.xray-check { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text-secondary); }
+.xray-review { display: grid; max-height: 520px; overflow: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.xray-review-row { display: grid; grid-template-columns: 52px minmax(160px, 2fr) 110px minmax(200px, 1.6fr); gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); font-size: 14px; }
+.xray-review-row.pending { background: #fdf6ec; }
+.xray-review-row.known { opacity: .55; }
+.xray-review-name { display: grid; min-width: 0; }
+.xray-review-name b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xray-review-row select { width: 100%; padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); font: inherit; font-size: 13px; }
+.xray-review-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 640px) {
+  .xray-review-row { grid-template-columns: 44px 1fr auto; }
+  .xray-review-row select { grid-column: 1 / -1; }
+}
+.xray-check input { width: 16px; height: 16px; margin: 0; flex: none; }
+.xray-card label.xray-check { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; width: fit-content; font-weight: 400; }

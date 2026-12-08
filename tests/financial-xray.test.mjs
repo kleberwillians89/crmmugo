@@ -46,3 +46,14 @@ test('tabela do Raio-X só deixa administradores lerem e gravarem', async () => 
   assert.match(sql, /current_organization_id\(\)/)
   assert.match(sql, /revoke all on public\.financial_xray_snapshots from anon/)
 })
+
+test('resumos para a tela simples', async () => {
+  const { categoryAverages, overBudget, clientSummary, forecastAssumptions } = await import('../src/lib/financialXRay.js')
+  const data = { ...sample, whereIsEachExpense: [{ item: 'FM', planned: 500, real: 1570 }, { item: 'Gás', planned: 120, real: 112 }],
+    forecast: { ...sample.forecast, revenue: [{ name: 'A', values: [1000], assumption: 'Novo. SUPOSIÇÃO: começa em dez.' }] } }
+  const avg = categoryAverages(data, ['2026-09', '2026-10'])
+  assert.deepEqual(avg.map((row) => [row.category, row.side, row.average]), [['Sócio', 'partners', 500], ['Salário', 'mugo', 300], ['Mercado', 'house', 300], ['Empréstimo', 'house', 50]])
+  assert.deepEqual(overBudget(data).map((row) => [row.item, row.gap]), [['FM', 1070]])
+  assert.deepEqual(clientSummary(data).map((row) => [row.client, row.active]), [['A', true], ['B', false]])
+  assert.deepEqual(forecastAssumptions(data.forecast), [{ name: 'A', text: 'começa em dez.' }])
+})
