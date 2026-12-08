@@ -17,6 +17,7 @@ export const APP_ROUTES = {
   responsibilities: "/responsabilidades",
   finance: "/financeiro",
   "finance-summary": "/financeiro/resumo",
+  "finance-xray": "/financeiro/raio-x",
   "accounts-payable": "/financeiro/contas-a-pagar",
   collections: "/financeiro/cobrancas",
   "recurring-accounts": "/financeiro/recorrentes",

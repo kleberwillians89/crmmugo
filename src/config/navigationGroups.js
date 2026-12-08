@@ -62,6 +62,7 @@ export const NAVIGATION_GROUPS = [
     icon: WalletCards,
     roles: FINANCE,
     links: [
+      { id: "finance-xray", label: "Raio-X e previsão", adminOnly: true },
       { id: "finance-summary", label: "Visão geral" },
       { id: "finance-month", label: "Calendário" },
       { id: "finance", label: "Receitas" },
