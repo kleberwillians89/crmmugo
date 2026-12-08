@@ -5,6 +5,9 @@ import { FeedbackMessage } from './FeedbackMessage'
 import { averageOf, categoryAverages, clientSummary, forecastAssumptions, forecastMonthView, forecastTotals, monthlyTotals, overBudget, parseXRay } from '../lib/financialXRay'
 import { ForecastEditor, HistoryEditor, WhyBreakdown } from './FinancialXRayEditors'
 import { getLatestXRay, saveXRay } from '../services/data/financialXRayRepository'
+import { changeExpenseInstallmentStatus, createExpense, editExpenseInstallment, listExpenseInstallments, markExpensePaid, renameExpense } from '../services/data/expensesRepository'
+import { expenseOperations, expenseValues, linkForecast, snapshotWithoutLinks } from '../lib/xrayExpenseLink'
+import { isoInSaoPaulo } from '../lib/operationalCalendar'
 import { FinancialStatementImport } from './FinancialStatementImport'
 import { FinancialXRayChecklist } from './FinancialXRayChecklist'
 import './FinancialXRayPage.css'
@@ -46,7 +49,10 @@ function BarList({ rows, max }) {
 }
 
 export function FinancialXRayPage() {
-  const [data, setData] = useState(null)
+  const [raw, setRaw] = useState(null)
+  const [installments, setInstallments] = useState(null)
+  // Raio-X ligado a Despesas: nos meses da previsão, os gastos vêm de Contas a pagar.
+  const data = useMemo(() => (raw && installments ? linkForecast(raw, installments) : raw), [raw, installments])
   const [savedAt, setSavedAt] = useState('')
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
@@ -63,10 +69,11 @@ export function FinancialXRayPage() {
       .then((result) => {
         if (!active) return
         if (result?.missing) return setStatus('missing')
-        if (result) { setData(result.data); setSavedAt(result.savedAt) }
+        if (result) { setRaw(result.data); setSavedAt(result.savedAt) }
         setStatus('ready')
       })
       .catch((cause) => { if (active) { setError(cause.message); setStatus('ready') } })
+    listExpenseInstallments().then((rows) => { if (active) setInstallments(rows) }).catch(() => {})
     return () => { active = false }
   }, [])
 
@@ -90,9 +97,27 @@ export function FinancialXRayPage() {
   }, [data, period, periodMonths])
 
   async function persist(next, message = 'Alterações salvas.') {
-    await saveXRay(next)
-    setData(next)
-    setSavedAt(new Date().toISOString())
+    if (!next.forecast?.linked) {
+      await saveXRay(next)
+      setRaw(next)
+      setSavedAt(new Date().toISOString())
+      setNotice(message)
+      return
+    }
+    // Gastos: cada mudança vira operação em Despesas. O resto (clientes, histórico) vai para a foto.
+    const today = isoInSaoPaulo()
+    const asRow = (link) => ({ id: link.id, status: link.status, amount: link.amount, due_date: link.due_date, paid_amount: link.paid, confirmed_for_payment_at: link.confirmed_for_payment_at })
+    for (const op of expenseOperations(data, next)) {
+      if (op.type === 'rename') await renameExpense(op.expenseId, op.name)
+      else if (op.type === 'create') await createExpense(expenseValues(op))
+      else if (op.type === 'cancel') await changeExpenseInstallmentStatus(asRow(op.row), 'cancel', today)
+      else if (op.type === 'amount') await editExpenseInstallment(asRow(op.row), { amount: op.amount, dueDate: op.row.due_date, today })
+      else if (op.type === 'pay') await markExpensePaid(op.row.id, { paid_amount: op.amount, expected_amount: op.amount })
+      else if (op.type === 'unpay') await changeExpenseInstallmentStatus(asRow(op.row), 'undoPayment', today)
+    }
+    const snapshot = snapshotWithoutLinks(next, raw)
+    if (JSON.stringify(snapshot) !== JSON.stringify(raw)) { await saveXRay(snapshot); setRaw(snapshot); setSavedAt(new Date().toISOString()) }
+    setInstallments(await listExpenseInstallments())
     setNotice(message)
   }
 
@@ -104,7 +129,7 @@ export function FinancialXRayPage() {
     try {
       const parsed = parseXRay(await file.text())
       const saved = await saveXRay(parsed)
-      setData(parsed)
+      setRaw(parsed)
       setSavedAt(saved?.created_at || new Date().toISOString())
     } catch (cause) { setError(cause.message) }
   }
@@ -199,8 +224,9 @@ export function FinancialXRayPage() {
                 <h2>De onde vêm os valores da previsão</h2>
                 <ul className="xray-list">
                   {view.assumptions.map((row) => <li key={row.name}><b>{row.name}</b> (suposição): {row.text}</li>)}
+                  {data.forecast.linked && <li><b>Gastos ligados a Despesas:</b> os gastos de cada mês vêm de Financeiro &gt; Despesas. Mudar valor, nome ou marcar pago aqui muda lá, e o contrário também.</li>}
                   {(data.forecast.notes || []).map((note) => <li key={note}>{note}</li>)}
-                  <li>Gastos da casa e da Mugô usam a média real de set a nov, salvo onde a linha diz outra coisa. Passe o mouse na etiqueta "suposição" para ver o motivo.</li>
+                  {!data.forecast.linked && <li>Gastos da casa e da Mugô usam a média real de set a nov, salvo onde a linha diz outra coisa. Passe o mouse na etiqueta "suposição" para ver o motivo.</li>}
                 </ul>
               </section>
             </div>
@@ -244,7 +270,7 @@ export function FinancialXRayPage() {
             </section>
           )}
 
-          {tab === 'import' && <FinancialStatementImport data={data} onSaved={(next, message) => { setData(next); setSavedAt(new Date().toISOString()); setNotice(message); setTab('summary') }} />}
+          {tab === 'import' && <FinancialStatementImport data={raw} onSaved={(next, message) => { setRaw(next); setSavedAt(new Date().toISOString()); setNotice(message); setTab('summary') }} />}
 
           {tab === 'history' && editMonth && <HistoryEditor data={data} month={editMonth} label={label} onClose={() => setEditMonth('')} onSave={(next) => persist(next, `${label(editMonth)} corrigido.`)} />}
           {tab === 'history' && (
