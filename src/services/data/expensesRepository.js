@@ -20,7 +20,25 @@ export async function listExpenseInstallments() {
 }
 export async function listExpenseLookups(){if(!isSupabaseProvider())return{categories:[],costCenters:[],accounts:[]};const [categories,costCenters,accounts]=await Promise.all(['expense_categories','cost_centers','financial_accounts'].map((table)=>db().from(table).select('*').eq('active',true).order('name').then(unwrap)));return{categories,costCenters,accounts}}
 export async function createExpense(values){if(!isSupabaseProvider())return legacyUnavailable('Contas a pagar');const oid=await organizationId();const record=unwrap(await db().from('expenses').insert({...values,organization_id:oid}).select().single());await db().rpc('generate_expense_installments',{target_expense_id:record.id}).then(unwrap);changed();return record}
-export async function markExpensePaid(id,values){if(!isSupabaseProvider())return legacyUnavailable('Contas a pagar');const result=unwrap(await db().from('expense_installments').update({status:'paid',paid_amount:values.paid_amount,paid_at:values.paid_at||new Date().toISOString(),payment_method:values.payment_method||null}).eq('id',id).select().single());changed();return result}
+export async function validateExpenseInstallment(id, status) {
+  if (!isSupabaseProvider()) return legacyUnavailable('Contas a pagar')
+  const result = unwrap(await db().from('expense_installments')
+    .update({ confirmed_for_payment_at: new Date().toISOString(), status: status === 'draft' ? 'pending' : status })
+    .eq('id', id).is('confirmed_for_payment_at', null).eq('status', status)
+    .select().single())
+  changed()
+  return result
+}
+export async function markExpensePaid(id, values) {
+  if (!isSupabaseProvider()) return legacyUnavailable('Contas a pagar')
+  const now = new Date().toISOString()
+  const result = unwrap(await db().from('expense_installments').update({
+    status: 'paid', paid_amount: values.paid_amount, paid_at: values.paid_at || now,
+    payment_method: values.payment_method || null, confirmed_for_payment_at: now,
+  }).eq('id', id).in('status', ['draft', 'pending', 'overdue', 'partial']).select().single())
+  changed()
+  return result
+}
 export async function archiveExpense(id){if(!isSupabaseProvider())return legacyUnavailable('Contas a pagar');const result=unwrap(await db().from('expenses').update({deleted_at:new Date().toISOString()}).eq('id',id).select().single());changed();return result}
 export async function createFinancialLookup(table,values){if(!['expense_categories','cost_centers','financial_accounts'].includes(table))throw new Error('Cadastro financeiro inválido.');const result=unwrap(await db().from(table).insert({...values,organization_id:await organizationId()}).select().single());changed();return result}
 export async function createMissingFinancialLookups(table,names){if(!['expense_categories','cost_centers'].includes(table))throw new Error('Cadastro financeiro inválido.');const oid=await organizationId(),existing=unwrap(await db().from(table).select('id,name').eq('organization_id',oid)),known=new Set(existing.map((item)=>item.name.trim().toLocaleLowerCase('pt-BR'))),missing=[...new Set(names.map((name)=>name.trim()).filter(Boolean))].filter((name)=>!known.has(name.toLocaleLowerCase('pt-BR')));if(!missing.length)return{created:[],existing};const created=unwrap(await db().from(table).insert(missing.map((name)=>({organization_id:oid,name}))).select());changed();return{created,existing}}
