@@ -289,7 +289,9 @@ export function AccountsPayablePage() {
       setPaidNotice(`${row.expenses?.name || "Conta"} ${messages[action]}.`);
       await data.reload();
     } catch (cause) {
-      setError(cause.message || "Não foi possível atualizar a conta.");
+      // Dados velhos na tela (mudou em outra aba ou por SQL): recarrega para a próxima tentativa funcionar.
+      setError(`${cause.message || "Não foi possível atualizar a conta."} A lista foi recarregada: tente de novo.`);
+      await data.reload().catch(() => {});
     } finally {
       setPaying(null);
     }
@@ -315,7 +317,8 @@ export function AccountsPayablePage() {
       setPaidNotice(`${row.expenses?.name || "Conta"} atualizada para ${money(amount)}, com vencimento em ${date(installmentEdit.dueDate)}.`);
       await data.reload();
     } catch (cause) {
-      setInstallmentEdit({ ...installmentEdit, error: cause.message || "Não foi possível salvar as alterações." });
+      setInstallmentEdit({ ...installmentEdit, error: `${cause.message || "Não foi possível salvar as alterações."} A lista foi recarregada: salve de novo.` });
+      await data.reload().catch(() => {});
     } finally {
       setPaying(null);
     }
