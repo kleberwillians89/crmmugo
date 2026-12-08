@@ -96,3 +96,47 @@
 }
 .xray-check input { width: 16px; height: 16px; margin: 0; flex: none; }
 .xray-card label.xray-check { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; width: fit-content; font-weight: 400; }
+
+/* Explicação da conta */
+.xray-why-toggle { justify-self: start; margin-top: 4px; }
+.xray-why { display: grid; gap: 12px; border-top: 1px solid var(--border-subtle); padding-top: 12px; }
+.xray-why-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.xray-why-col { background: var(--surface-muted); border-radius: var(--radius-md); padding: 12px; display: grid; gap: 8px; align-content: start; }
+.xray-why-col header { display: flex; justify-content: space-between; font-weight: 600; font-size: 14px; }
+.xray-why-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--text-secondary); }
+.xray-why-col li { display: flex; justify-content: space-between; gap: 8px; }
+.xray-why-sum { margin: 0; font-size: 15px; }
+
+/* Conta por mês */
+.xray-math { gap: 6px !important; }
+.xray-math > span:not(.xray-month-name) { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; }
+.xray-math small { color: var(--text-muted); font-size: 13px; }
+.xray-math b { font-size: 15px !important; }
+.xray-math-result { border-top: 1px solid var(--border-strong); padding-top: 6px; }
+.xray-math-result b { font-size: 18px !important; }
+
+/* Editor */
+.xray-editor { display: grid; font-size: 14px; overflow-x: auto; }
+.xray-editor-row { display: grid; gap: 8px; align-items: center; padding: 6px 4px; min-width: 560px; }
+.xray-editor-row.head { color: var(--text-muted); font-size: 12px; text-transform: capitalize; }
+.xray-editor-row.group { background: var(--surface-muted); border-radius: var(--radius-sm); padding: 8px; margin-top: 10px; }
+.xray-editor-row.total { border-top: 2px solid var(--border-strong); margin-top: 10px; padding-top: 10px; font-size: 15px; }
+.xray-editor-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.xray-editor-name input, .xray-money input { font: inherit; border: 1px solid transparent; background: transparent; border-radius: var(--radius-sm); padding: 6px 8px; width: 100%; min-width: 0; color: var(--text-primary); }
+.xray-editor-name input:hover, .xray-money input:hover { border-color: var(--border-subtle); }
+.xray-editor-name input:focus, .xray-money input:focus { border-color: var(--border-strong); background: var(--surface); outline: none; }
+.xray-money { display: flex; align-items: center; gap: 2px; color: var(--text-muted); font-size: 12px; }
+.xray-money input { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
+.xray-icon { border: 0; background: none; color: var(--text-muted); padding: 6px; border-radius: var(--radius-sm); cursor: pointer; display: inline-flex; }
+.xray-icon:hover { color: var(--danger); background: var(--mugo-red-soft); }
+.xray-add { border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: 13px; padding: 6px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.xray-add:hover { color: var(--text-primary); text-decoration: underline; }
+.xray-savebar { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--text-primary); color: var(--surface); padding: 10px 14px; border-radius: var(--radius-lg); box-shadow: var(--shadow-float); }
+.xray-savebar span { flex: 1; font-size: 14px; }
+.xray-history > div { grid-template-columns: 1fr repeat(3, minmax(100px, 1fr)) 36px; }
+.xray-history-edit { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.xray-history-edit h3 { margin: 0 0 6px; font-size: 14px; }
+.xray-card label.xray-history-line { display: grid; grid-template-columns: 1fr 130px; align-items: center; gap: 8px; font-size: 13px; font-weight: 400; color: var(--text-secondary); padding: 2px 0; border-bottom: 1px dashed var(--border-subtle); }
+.xray-card label.xray-history-line .xray-history-name { color: var(--text-secondary); }
+.xray-money input { max-width: 120px; margin-left: auto; }
+.xray-card label.xray-history-line .xray-money > span { color: var(--text-muted); }
