@@ -71,6 +71,17 @@ export function changeExpenseInstallmentStatus(row, action, today) {
   throw new Error('Essa ação não está disponível para o status atual da conta.')
 }
 
+// Renomear a conta (usado pelo Raio-X ligado a Despesas).
+export async function renameExpense(id, name) {
+  if (!isSupabaseProvider()) return legacyUnavailable('Contas a pagar')
+  const clean = String(name || '').trim().slice(0, 180)
+  if (!clean) throw new Error('Informe o nome da conta.')
+  const result = unwrap(await db().from('expenses').update({ name: clean }).eq('id', id).is('deleted_at', null).select('id,name').maybeSingle())
+  if (!result) throw new Error('Não encontrei essa conta em Despesas. Atualize a página.')
+  changed()
+  return result
+}
+
 export async function markExpensePaid(id, values) {
   if (!isSupabaseProvider()) return legacyUnavailable('Contas a pagar')
   const now = new Date().toISOString()
