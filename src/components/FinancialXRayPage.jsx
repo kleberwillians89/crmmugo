@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowDownRight, ArrowUpRight, Pencil, Upload } from 'luc
 import { PageHeader } from './PageHeader'
 import { FeedbackMessage } from './FeedbackMessage'
 import { averageOf, categoryAverages, clientSummary, forecastAssumptions, forecastMonthView, forecastTotals, monthlyTotals, overBudget, parseXRay } from '../lib/financialXRay'
-import { ForecastEditor, HistoryEditor, WhyBreakdown } from './FinancialXRayEditors'
+import { ForecastEditor, HistoryEditor, SpendingCaps, WhyBreakdown } from './FinancialXRayEditors'
 import { getLatestXRay, saveXRay } from '../services/data/financialXRayRepository'
 import { changeExpenseInstallmentStatus, createExpense, editExpenseInstallment, listExpenseInstallments, markExpensePaid, renameExpense } from '../services/data/expensesRepository'
 import { expenseOperations, expenseValues, linkForecast, snapshotWithoutLinks } from '../lib/xrayExpenseLink'
@@ -238,6 +238,8 @@ export function FinancialXRayPage() {
                 <button className="link-button xray-why-toggle" aria-expanded={showWhy} onClick={() => setShowWhy(!showWhy)}>{showWhy ? 'Esconder a conta' : 'De onde vem esse valor? Ver a conta item por item'}</button>
                 {showWhy && <WhyBreakdown data={data} months={periodMonths} average={view.average} explained={view.why || null} note={isPlanned ? 'Valores previstos. Para mudar, use a aba Próximos 3 meses.' : ''} />}
               </section>
+
+              <SpendingCaps data={data} months={periodMonths} periodLabel={period === 'avg' ? 'na média de set a nov' : `em ${periodName(period)}`} onSave={(next) => persist(next, 'Tetos salvos.')} />
 
               <section className="xray-card">
                 <header className="xray-card-head"><h2>Próximos 3 meses</h2><button className="link-button" onClick={() => setTab('forecast')}>Ver detalhe</button></header>
