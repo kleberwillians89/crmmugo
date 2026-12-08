@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, Plus, ReceiptText } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, Plus, ReceiptText } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import {
   businessShare,
@@ -216,6 +216,7 @@ export function AccountsPayablePage() {
     [error, setError] = useState("");
   const [month, setMonth] = useState(() => isoInSaoPaulo().slice(0, 7));
   const [paying, setPaying] = useState(null);
+  const [paidNotice, setPaidNotice] = useState("");
   const [undated, setUndated] = useState([]);
   const [undatedError, setUndatedError] = useState(false);
   useEffect(() => {
@@ -267,9 +268,11 @@ export function AccountsPayablePage() {
   }
   async function pay(row) {
     setPaying(row.id);
+    setPaidNotice("");
     setError("");
     try {
       await markExpensePaid(row.id, { paid_amount: row.amount });
+      setPaidNotice(row.expenses?.name ? `${row.expenses.name} marcada como paga.` : "Conta marcada como paga.");
       await data.reload();
     } catch (cause) {
       setError(cause.message || "Não foi possível registrar o pagamento.");
@@ -469,6 +472,7 @@ export function AccountsPayablePage() {
           </button>
         </form>
       )}
+      {paidNotice && <FeedbackMessage>{paidNotice}</FeedbackMessage>}
       <div className="payables-month-nav">
         <button type="button" className="button secondary small" aria-label="Mês anterior"
           onClick={() => setMonth(addIsoDays(start, -1).slice(0, 7))}>
@@ -561,7 +565,6 @@ function PayablesTable({ title, rows, canWrite, paying, onPaid }) {
               {onPaid && <th>Em aberto</th>}
               <th>Parte da Mugô</th>
               <th>Status</th>
-              {canWrite && <th>Ação</th>}
             </tr>
           </thead>
           <tbody>
@@ -570,6 +573,14 @@ function PayablesTable({ title, rows, canWrite, paying, onPaid }) {
                 <td>
                   <strong>{row.expenses?.name || "Conta sem descrição"}</strong>
                   {row.expenses?.supplier_name && <small>{row.expenses.supplier_name}</small>}
+                  {canWrite && (
+                    <button type="button" className="button secondary small payables-mark-paid"
+                      disabled={paying !== null} onClick={() => onPaid(row)}
+                      aria-label={`Marcar como paga: ${row.expenses?.name || "Conta sem descrição"} (${date(row.due_date)})`}>
+                      <Check size={14} aria-hidden="true" />
+                      {paying === row.id ? "Registrando…" : "Marcar como paga"}
+                    </button>
+                  )}
                 </td>
                 <td>{date(row.due_date)}</td>
                 <td>{expenseScope(row.expenses)}</td>
@@ -577,14 +588,6 @@ function PayablesTable({ title, rows, canWrite, paying, onPaid }) {
                 {onPaid && <td><strong>{money(remainingPayable(row))}</strong></td>}
                 <td>{money(row.business_amount)}</td>
                 <td>{row.expenses?.launch_type === "planned" && isUnconfirmed(row) ? "Planejada" : payableStatus[row.status]}</td>
-                {canWrite && (
-                  <td>
-                    <button className="button secondary small" disabled={paying !== null}
-                      onClick={() => onPaid(row)}>
-                      {paying === row.id ? "Registrando…" : "Marcar como paga"}
-                    </button>
-                  </td>
-                )}
               </tr>
             ))}
           </tbody>
