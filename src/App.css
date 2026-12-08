@@ -9069,3 +9069,19 @@ textarea {
   margin-top: 8px;
   white-space: nowrap;
 }
+
+.payables-amount-edit {
+  min-width: 150px;
+}
+
+.payables-amount-edit input {
+  display: block;
+  width: 100%;
+  margin-block: 6px;
+}
+
+.payables-amount-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

@@ -29,13 +29,30 @@ export async function validateExpenseInstallment(id, status) {
   changed()
   return result
 }
+export async function updateExpenseInstallmentAmount(row, amount) {
+  if (!isSupabaseProvider()) return legacyUnavailable('Contas a pagar')
+  const paid = Number(row.paid_amount || 0)
+  if (!Number.isFinite(amount) || amount < 0 || amount > 999999999999.99) {
+    throw new Error('Informe um valor válido.')
+  }
+  if (amount < paid) throw new Error('O valor total não pode ser menor que o valor já pago.')
+  const result = unwrap(await db().from('expense_installments').update({ amount })
+    .eq('id', row.id).eq('status', row.status).eq('amount', row.amount).eq('paid_amount', paid)
+    .in('status', ['draft', 'pending', 'overdue', 'partial']).select().maybeSingle())
+  if (!result) throw new Error('A conta foi alterada. Atualize a página e confira o valor antes de tentar novamente.')
+  changed()
+  return result
+}
 export async function markExpensePaid(id, values) {
   if (!isSupabaseProvider()) return legacyUnavailable('Contas a pagar')
   const now = new Date().toISOString()
-  const result = unwrap(await db().from('expense_installments').update({
+  let query = db().from('expense_installments').update({
     status: 'paid', paid_amount: values.paid_amount, paid_at: values.paid_at || now,
     payment_method: values.payment_method || null, confirmed_for_payment_at: now,
-  }).eq('id', id).in('status', ['draft', 'pending', 'overdue', 'partial']).select().single())
+  }).eq('id', id).in('status', ['draft', 'pending', 'overdue', 'partial'])
+  if (values.expected_amount != null) query = query.eq('amount', values.expected_amount)
+  const result = unwrap(await query.select().maybeSingle())
+  if (!result) throw new Error('A conta foi alterada. Atualize a página e confira o valor antes de registrar o pagamento.')
   changed()
   return result
 }
