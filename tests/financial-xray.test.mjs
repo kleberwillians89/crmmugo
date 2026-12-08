@@ -37,3 +37,12 @@ test('diferença entre planilha e real', () => {
   assert.equal(expenseGap({ planned: 500, real: 1570 }), 1070)
   assert.equal(expenseGap({ planned: null, real: 10 }), null)
 })
+
+test('tabela do Raio-X só deixa administradores lerem e gravarem', async () => {
+  const fs = await import('node:fs')
+  const sql = fs.readFileSync('supabase/migrations/202612080002_financial_xray_snapshots.sql', 'utf8')
+  assert.match(sql, /enable row level security/)
+  assert.match(sql, /public\.is_admin\(\)/)
+  assert.match(sql, /current_organization_id\(\)/)
+  assert.match(sql, /revoke all on public\.financial_xray_snapshots from anon/)
+})
