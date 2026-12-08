@@ -15,6 +15,7 @@ import {
   listExpenses,
   markExpensePaid,
   validateExpenseInstallment,
+  updateExpenseInstallmentAmount,
 } from "../services/data/expensesRepository";
 import { listContracts } from "../services/data/contractsRepository";
 import { listClients } from "../services/data/clientsRepository";
@@ -217,6 +218,7 @@ export function AccountsPayablePage() {
     [error, setError] = useState("");
   const [month, setMonth] = useState(() => isoInSaoPaulo().slice(0, 7));
   const [paying, setPaying] = useState(null);
+  const [amountEdit, setAmountEdit] = useState(null);
   const [paidNotice, setPaidNotice] = useState("");
   const [undated, setUndated] = useState([]);
   const [undatedError, setUndatedError] = useState(false);
@@ -275,12 +277,38 @@ export function AccountsPayablePage() {
       if (action === "validate") {
         await validateExpenseInstallment(row.id, row.status);
       } else {
-        await markExpensePaid(row.id, { paid_amount: row.amount });
+        await markExpensePaid(row.id, { paid_amount: row.amount, expected_amount: row.amount });
       }
       setPaidNotice(`${row.expenses?.name || "Conta"} ${action === "validate" ? "validada" : "marcada como paga"}.`);
       await data.reload();
     } catch (cause) {
       setError(cause.message || "Não foi possível atualizar a conta.");
+    } finally {
+      setPaying(null);
+    }
+  }
+
+  function changeMonth(nextMonth) {
+    setAmountEdit(null);
+    setMonth(nextMonth);
+  }
+
+  async function saveAmount(event, row) {
+    event.preventDefault();
+    const input = amountEdit.value.trim();
+    const brazilianAmount = /^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}$/;
+    const normalized = brazilianAmount.test(input) ? input.replace(/\./g, "").replace(",", ".") : input;
+    const amount = /^\d+(?:\.\d{1,2})?$/.test(normalized) ? Number(normalized) : NaN;
+    setPaying(row.id);
+    setPaidNotice("");
+    setAmountEdit({ ...amountEdit, error: "" });
+    try {
+      await updateExpenseInstallmentAmount(row, amount);
+      setAmountEdit(null);
+      setPaidNotice(`Valor de ${row.expenses?.name || "conta"} atualizado para ${money(amount)}.`);
+      await data.reload();
+    } catch (cause) {
+      setAmountEdit({ ...amountEdit, error: cause.message || "Não foi possível atualizar o valor." });
     } finally {
       setPaying(null);
     }
@@ -298,7 +326,10 @@ export function AccountsPayablePage() {
   const earlier = month === currentMonth
     ? data.payables.filter((row) => row.due_date < start && isPayable(row))
     : [];
-  const tableActions = { canWrite: canManageFinance, paying, onPaid: updatePayment };
+  const tableActions = {
+    canWrite: canManageFinance, paying, onPaid: updatePayment,
+    amountEdit, setAmountEdit, onSaveAmount: saveAmount,
+  };
 
   return (
     <div className="payables-page">
@@ -480,18 +511,18 @@ export function AccountsPayablePage() {
       {paidNotice && <FeedbackMessage>{paidNotice}</FeedbackMessage>}
       <div className="payables-month-nav">
         <button type="button" className="button secondary small" aria-label="Mês anterior"
-          onClick={() => setMonth(addIsoDays(start, -1).slice(0, 7))}>
+          disabled={paying !== null} onClick={() => changeMonth(addIsoDays(start, -1).slice(0, 7))}>
           <ChevronLeft size={18} />
         </button>
         <h2 aria-live="polite">{new Intl.DateTimeFormat("pt-BR", {
           month: "long", year: "numeric", timeZone: "UTC",
         }).format(new Date(`${start}T12:00:00Z`))}</h2>
         <button type="button" className="button secondary small" aria-label="Próximo mês"
-          onClick={() => setMonth(addIsoDays(end, 1).slice(0, 7))}>
+          disabled={paying !== null} onClick={() => changeMonth(addIsoDays(end, 1).slice(0, 7))}>
           <ChevronRight size={18} />
         </button>
-        <button type="button" className="button secondary small" onClick={() => setMonth(currentMonth)}
-          disabled={month === currentMonth}>Mês atual</button>
+        <button type="button" className="button secondary small" onClick={() => changeMonth(currentMonth)}
+          disabled={paying !== null || month === currentMonth}>Mês atual</button>
       </div>
       {data.loading && <p role="status">Carregando contas…</p>}
       {!data.loading && !data.error && (
@@ -554,7 +585,7 @@ const payableStatus = {
   overdue: "Vencida", cancelled: "Cancelada",
 };
 
-function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidation }) {
+function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidation, amountEdit, setAmountEdit, onSaveAmount }) {
   if (!rows.length) return null;
   return (
     <section className="dashboard-panel">
@@ -581,13 +612,13 @@ function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidati
                   {row.expenses?.supplier_name && <small>{row.expenses.supplier_name}</small>}
                   {canWrite && requiresValidation && (
                     <button type="button" className="button secondary small payables-mark-paid"
-                      disabled={paying !== null} onClick={() => onPaid(row, "validate")}>
+                      disabled={paying !== null || amountEdit?.id === row.id} onClick={() => onPaid(row, "validate")}>
                       Validar conta
                     </button>
                   )}
                   {canWrite && (
                     <button type="button" className="button secondary small payables-mark-paid"
-                      disabled={paying !== null} onClick={() => onPaid(row, "pay")}
+                      disabled={paying !== null || amountEdit?.id === row.id} onClick={() => onPaid(row, "pay")}
                       aria-label={`Marcar como paga: ${row.expenses?.name || "Conta sem descrição"} (${date(row.due_date)})`}>
                       <Check size={14} aria-hidden="true" />
                       {paying === row.id ? "Registrando…" : "Marcar como paga"}
@@ -596,7 +627,35 @@ function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidati
                 </td>
                 <td>{date(row.due_date)}</td>
                 <td>{expenseScope(row.expenses)}</td>
-                <td>{money(row.amount)}</td>
+                <td>
+                  {amountEdit?.id === row.id ? (
+                    <form className="payables-amount-edit" onSubmit={(event) => onSaveAmount(event, row)}>
+                      <label>
+                        Valor real (R$)
+                        <input required autoFocus inputMode="decimal" value={amountEdit.value}
+                          disabled={paying !== null} aria-invalid={Boolean(amountEdit.error)}
+                          onChange={(event) => setAmountEdit({ ...amountEdit, value: event.target.value, error: "" })} />
+                      </label>
+                      {amountEdit.error && <small role="alert">{amountEdit.error}</small>}
+                      <div className="payables-amount-actions">
+                        <button className="button small" disabled={paying !== null}>Salvar</button>
+                        <button type="button" className="button secondary small" disabled={paying !== null}
+                          onClick={() => setAmountEdit(null)}>Cancelar</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      {money(row.amount)}
+                      {canWrite && (
+                        <button type="button" className="button secondary small payables-mark-paid"
+                          disabled={paying !== null || Boolean(amountEdit)}
+                          onClick={() => setAmountEdit({ id: row.id, value: Number(row.amount).toFixed(2).replace(".", ","), error: "" })}>
+                          Editar valor
+                        </button>
+                      )}
+                    </>
+                  )}
+                </td>
                 {onPaid && !requiresValidation && <td><strong>{money(remainingPayable(row))}</strong></td>}
                 <td>{money(row.business_amount)}</td>
                 <td>{row.expenses?.launch_type === "planned" && isUnconfirmed(row) ? "Planejada" : payableStatus[row.status]}</td>
