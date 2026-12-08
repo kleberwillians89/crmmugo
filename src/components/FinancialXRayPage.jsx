@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, ChevronDown, Upload } from 'lucide-react'
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Pencil, Upload } from 'lucide-react'
 import { PageHeader } from './PageHeader'
 import { FeedbackMessage } from './FeedbackMessage'
-import { averageOf, categoryAverages, clientSummary, forecastAssumptions, forecastTotals, isAssumption, monthlyTotals, overBudget, parseXRay } from '../lib/financialXRay'
+import { averageOf, categoryAverages, clientSummary, forecastAssumptions, forecastTotals, monthlyTotals, overBudget, parseXRay } from '../lib/financialXRay'
+import { ForecastEditor, HistoryEditor, WhyBreakdown } from './FinancialXRayEditors'
 import { getLatestXRay, saveXRay } from '../services/data/financialXRayRepository'
 import { FinancialStatementImport } from './FinancialStatementImport'
 import './FinancialXRayPage.css'
@@ -42,24 +43,6 @@ function BarList({ rows, max }) {
   )
 }
 
-function ForecastGroup({ title, lines, totals, months, label, open = false }) {
-  return (
-    <details className="xray-group" open={open}>
-      <summary>
-        <span className="xray-group-title"><ChevronDown size={16} aria-hidden />{title}</span>
-        {totals.map((value, index) => <span key={months[index]} className="num">{money(value)}</span>)}
-      </summary>
-      {lines.filter((line) => line.values.some(Boolean)).map((line) => (
-        <div key={line.name} className="xray-group-row" title={line.assumption || ''}>
-          <span>{line.name}{isAssumption(line.assumption) && <em className="xray-tag warn">suposição</em>}</span>
-          {line.values.map((value, index) => <span key={months[index]} className="num">{value ? money(value) : '—'}</span>)}
-        </div>
-      ))}
-      <p className="sr-only">{title} por mês: {months.map((month, index) => `${label(month)} ${money(totals[index])}`).join(', ')}</p>
-    </details>
-  )
-}
-
 export function FinancialXRayPage() {
   const [data, setData] = useState(null)
   const [savedAt, setSavedAt] = useState('')
@@ -67,6 +50,8 @@ export function FinancialXRayPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [tab, setTab] = useState('summary')
+  const [showWhy, setShowWhy] = useState(false)
+  const [editMonth, setEditMonth] = useState('')
   const input = useRef(null)
 
   useEffect(() => {
@@ -96,6 +81,13 @@ export function FinancialXRayPage() {
     }
   }, [data])
 
+  async function persist(next, message = 'Alterações salvas.') {
+    await saveXRay(next)
+    setData(next)
+    setSavedAt(new Date().toISOString())
+    setNotice(message)
+  }
+
   async function onFile(event) {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -110,7 +102,6 @@ export function FinancialXRayPage() {
   }
 
   const label = (month) => data?.monthLabels?.[month] || month
-  const fm = data?.forecast.months || []
   const actions = status === 'ready' && (
     <>
       <input ref={input} type="file" accept=".json,application/json" hidden onChange={onFile} />
@@ -141,14 +132,16 @@ export function FinancialXRayPage() {
                 <p className="xray-muted">Hoje, em um mês normal (média de set a nov)</p>
                 <Result value={view.average.balance} big />
                 <div className="xray-equation">
-                  <div><span>Entra</span><b>{money(view.average.revenue)}</b></div>
+                  <div><span>Entra</span><b>{money(view.average.revenue + view.average.family)}</b></div>
                   <i aria-hidden>−</i>
-                  <div><span>Mugô</span><b>{money(view.average.mugo)}</b></div>
+                  <div><span>Paga: Mugô</span><b>{money(view.average.mugo)}</b></div>
                   <i aria-hidden>−</i>
-                  <div><span>Casa</span><b>{money(view.average.personal)}</b></div>
+                  <div><span>Paga: casa</span><b>{money(view.average.personal)}</b></div>
                   <i aria-hidden>−</i>
-                  <div><span>Danilo</span><b>{money(view.average.partners)}</b></div>
+                  <div><span>Paga: Danilo</span><b>{money(view.average.partners)}</b></div>
                 </div>
+                <button className="link-button xray-why-toggle" aria-expanded={showWhy} onClick={() => setShowWhy(!showWhy)}>{showWhy ? 'Esconder a conta' : 'De onde vem esse valor? Ver a conta item por item'}</button>
+                {showWhy && <WhyBreakdown data={data} months={AVERAGE_MONTHS} average={view.average} />}
               </section>
 
               <section className="xray-card">
@@ -176,26 +169,13 @@ export function FinancialXRayPage() {
 
           {tab === 'forecast' && (
             <div className="xray-stack">
+              <ForecastEditor data={data} label={label} onSave={(next) => persist(next, 'Previsão salva.')} />
               <section className="xray-card">
-                <div className="xray-months">
-                  {view.forecast.map((row) => (
-                    <div key={row.month}><span className="xray-month-name">{label(row.month)}</span><Result value={row.balance} /></div>
-                  ))}
-                </div>
-                <div className="xray-forecast">
-                  <div className="xray-forecast-head"><span /> {fm.map((month) => <span key={month} className="num">{label(month)}</span>)}</div>
-                  <ForecastGroup title="Entra" lines={data.forecast.revenue} totals={view.forecast.map((row) => row.revenue)} months={fm} label={label} open />
-                  <ForecastGroup title="Sai: Mugô" lines={data.forecast.mugoCosts} totals={view.forecast.map((row) => row.mugo)} months={fm} label={label} />
-                  <ForecastGroup title="Sai: casa" lines={data.forecast.personalCosts} totals={view.forecast.map((row) => row.personal)} months={fm} label={label} />
-                  <div className="xray-forecast-total"><span>Sobra ou falta</span>{view.forecast.map((row) => <span key={row.month} className={`num ${row.balance < 0 ? 'neg' : 'pos'}`}>{money(row.balance)}</span>)}</div>
-                </div>
-                <p className="xray-muted">Toque em cada grupo para abrir. Passe o mouse numa linha para ver de onde veio o valor.</p>
-              </section>
-              <section className="xray-card">
-                <h2>O que é suposição</h2>
+                <h2>De onde vêm os valores da previsão</h2>
                 <ul className="xray-list">
-                  {view.assumptions.map((row) => <li key={row.name}><b>{row.name}:</b> {row.text}</li>)}
+                  {view.assumptions.map((row) => <li key={row.name}><b>{row.name}</b> (suposição): {row.text}</li>)}
                   {(data.forecast.notes || []).map((note) => <li key={note}>{note}</li>)}
+                  <li>Gastos da casa e da Mugô usam a média real de set a nov, salvo onde a linha diz outra coisa. Passe o mouse na etiqueta "suposição" para ver o motivo.</li>
                 </ul>
               </section>
             </div>
@@ -238,18 +218,20 @@ export function FinancialXRayPage() {
 
           {tab === 'import' && <FinancialStatementImport data={data} onSaved={(next, message) => { setData(next); setSavedAt(new Date().toISOString()); setNotice(message); setTab('summary') }} />}
 
+          {tab === 'history' && editMonth && <HistoryEditor data={data} month={editMonth} label={label} onClose={() => setEditMonth('')} onSave={(next) => persist(next, `${label(editMonth)} corrigido.`)} />}
           {tab === 'history' && (
             <section className="xray-card">
               <h2>Mês a mês</h2>
-              <p className="xray-muted">De mai a ago só existe o extrato da conta PJ, então esses meses mostram menos gasto do que o real.</p>
+              <p className="xray-muted">De mai a ago só existe o extrato da conta PJ, então esses meses mostram menos gasto do que o real. Use o lápis para corrigir os valores de um mês.</p>
               <div className="xray-history">
-                <div className="xray-history-head"><span>Mês</span><span className="num">Entrou</span><span className="num">Saiu</span><span className="num">Resultado</span></div>
+                <div className="xray-history-head"><span>Mês</span><span className="num">Entrou</span><span className="num">Saiu</span><span className="num">Resultado</span><span /></div>
                 {view.totals.map((row) => (
                   <div key={row.month} className={row.month < '2026-09' ? 'partial' : ''}>
                     <span className="xray-month-name">{row.label}</span>
                     <span className="num">{money(row.revenue + row.family)}</span>
                     <span className="num">{money(row.mugo + row.partners + row.personal)}</span>
                     <span className={`num ${row.balance < 0 ? 'neg' : 'pos'}`}>{row.balance < 0 ? '−' : '+'}{money(Math.abs(row.balance))}</span>
+                    <button className="xray-icon" title={`Corrigir ${row.label}`} aria-label={`Corrigir ${row.label}`} onClick={() => setEditMonth(row.month)}><Pencil size={14} /></button>
                   </div>
                 ))}
               </div>

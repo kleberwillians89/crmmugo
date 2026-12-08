@@ -39,7 +39,7 @@ export function averageOf(totals, months) {
   const rows = totals.filter((row) => months.includes(row.month))
   if (!rows.length) return null
   const avg = (key) => round(sum(rows.map((row) => row[key])) / rows.length)
-  return { revenue: avg('revenue'), mugo: avg('mugo'), partners: avg('partners'), personal: avg('personal'), balance: avg('balance') }
+  return { revenue: avg('revenue'), family: avg('family'), mugo: avg('mugo'), partners: avg('partners'), personal: avg('personal'), balance: avg('balance') }
 }
 
 export function forecastTotals(forecast) {
@@ -91,4 +91,55 @@ export const isAssumption = (text = '') => /SUPOSIÇÃO/i.test(text)
 
 export function forecastAssumptions(forecast) {
   return ['revenue', 'mugoCosts', 'personalCosts'].flatMap((key) => (forecast[key] || []).filter((line) => isAssumption(line.assumption)).map((line) => ({ name: line.name, text: line.assumption.replace(/^.*?SUPOSIÇÃO:\s*/i, '') })))
+}
+
+// ---- Edição (tudo devolve uma cópia nova; o original não muda) ----
+export const FORECAST_GROUPS = [
+  ['revenue', 'Entra'],
+  ['mugoCosts', 'Paga: Mugô'],
+  ['personalCosts', 'Paga: casa'],
+]
+
+export function updateForecastLine(data, key, index, patch) {
+  const next = structuredClone(data)
+  next.forecast[key][index] = { ...next.forecast[key][index], ...patch }
+  return next
+}
+
+export function setForecastValue(data, key, index, monthIndex, value) {
+  const next = structuredClone(data)
+  next.forecast[key][index].values[monthIndex] = round(Number(value) || 0)
+  return next
+}
+
+export function addForecastLine(data, key, name = 'Nova linha') {
+  const next = structuredClone(data)
+  next.forecast[key].push({ name, values: next.forecast.months.map(() => 0), kind: 'manual' })
+  return next
+}
+
+export function removeForecastLine(data, key, index) {
+  const next = structuredClone(data)
+  next.forecast[key].splice(index, 1)
+  return next
+}
+
+// kind: 'revenue' (receita por cliente) ou 'expense' (gasto por categoria).
+export function setHistoryValue(data, kind, rowIndex, monthIndex, value) {
+  const next = structuredClone(data)
+  const rows = kind === 'revenue' ? next.revenueByClient : next.expensesByMonth
+  rows[rowIndex].values[monthIndex] = round(Number(value) || 0)
+  return next
+}
+
+// Explica a média: de onde vem o que entra e para onde vai o que sai.
+export function explainAverage(data, months) {
+  const indexes = indexesOf(data, months)
+  const avg = (values) => (indexes.length ? round(sum(indexes.map((index) => values[index])) / indexes.length) : 0)
+  const clients = data.revenueByClient.map((row) => ({ label: row.client, value: avg(row.values) })).filter((row) => row.value > 0).sort((a, b) => b.value - a.value)
+  const familyValues = data.months.map((_, index) => sum(data.expensesByMonth.filter((row) => row.group === 'Família').map((row) => row.values[index])))
+  const family = -avg(familyValues)
+  const categories = categoryAverages(data, months)
+  const pick = (side) => categories.filter((row) => row.side === side).map((row) => ({ label: row.category.charAt(0).toUpperCase() + row.category.slice(1), value: row.average }))
+  return { clients, family: round(family), mugo: pick('mugo'), house: pick('house'), partners: pick('partners') }
 }
