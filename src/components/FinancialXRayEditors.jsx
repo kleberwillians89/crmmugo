@@ -147,7 +147,7 @@ export function ForecastEditor({ data, onSave, label }) {
                 </div>
               ))}
               {key === 'revenue' && forecast.revenueLinked ? (
-                <p className="xray-muted">Entradas de contrato: edite em Financeiro › Receitas. Avulsas (Wes, reembolso): Caixa Freela.</p>
+                <p className="xray-muted">Entradas vêm de Financeiro › Receitas. Cliente sem contrato (ex.: Wes): Nova parcela › Avulso. Para marcar recebido, use a aba Recebido e pago.</p>
               ) : <button className="xray-add" onClick={() => setDraft(addForecastLine(draft, key, groupIndex === 0 ? 'Novo cliente' : 'Novo gasto'))}><Plus size={14} /> {groupIndex === 0 ? 'Adicionar entrada' : 'Adicionar gasto'}</button>}
             </div>
           ))}
