@@ -41,18 +41,20 @@ export function SaveBar({ dirty, saving, onSave, onUndo }) {
   )
 }
 
+// Rascunho de edição. Enquanto não há edição, mostra sempre o dado mais novo do banco.
+// Com edição em andamento, o rascunho não é apagado quando os dados recarregam (voltar à aba, etc.).
+// Só depois de salvar com sucesso volta a seguir o banco; se der erro, as edições continuam na tela.
 function useDraft(data, onSave) {
-  const [draft, setDraft] = useState(data)
-  const [base, setBase] = useState(data)
+  const [edited, setEdited] = useState(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  if (base !== data) { setBase(data); setDraft(data) }
-  const dirty = draft !== data
+  const draft = edited ?? data
+  const dirty = edited !== null
   async function save() {
     setSaving(true); setError('')
-    try { await onSave(draft) } catch (cause) { setError(cause.message || 'Não foi possível salvar.') } finally { setSaving(false) }
+    try { await onSave(draft); setEdited(null) } catch (cause) { setError(cause.message || 'Não foi possível salvar.') } finally { setSaving(false) }
   }
-  return { draft, setDraft, dirty, saving, error, save, undo: () => setDraft(data) }
+  return { draft, setDraft: setEdited, dirty, saving, error, save, undo: () => { setEdited(null); setError('') } }
 }
 
 function Column({ title, sign, total, rows }) {

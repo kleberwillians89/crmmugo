@@ -6,7 +6,7 @@ import { averageOf, categoryAverages, clientSummary, forecastAssumptions, foreca
 import { ForecastEditor, HistoryEditor, SpendingCaps, WhyBreakdown } from './FinancialXRayEditors'
 import { getLatestXRay, saveXRay } from '../services/data/financialXRayRepository'
 import { changeExpenseInstallmentStatus, createExpense, editExpenseInstallment, listExpenseInstallments, markExpensePaid, renameExpense } from '../services/data/expensesRepository'
-import { expenseOperations, expenseValues, linkForecast, linkRevenue, snapshotWithoutLinks } from '../lib/xrayExpenseLink'
+import { expenseOperations, expenseValues, linkForecast, linkRevenue, snapshotWithoutLinks, unsavedCosts } from '../lib/xrayExpenseLink'
 import { listFinancialHubRecords } from '../services/data/financialHubRepository'
 import { isoInSaoPaulo } from '../lib/operationalCalendar'
 import { listInstallments } from '../services/data/financeRepository'
@@ -141,13 +141,21 @@ export function FinancialXRayPage() {
         if (op.type === 'rename') await renameExpense(op.expenseId, op.name)
         else if (op.type === 'create') await createExpense(expenseValues(op))
         else if (op.type === 'cancel') await changeExpenseInstallmentStatus(asRow(op.row), 'cancel', today)
+        else if (op.type === 'cancelPaid') {
+          const reopened = op.row.status === 'cancelled' ? null : await changeExpenseInstallmentStatus(asRow(op.row), 'undoPayment', today)
+          if (reopened) await changeExpenseInstallmentStatus(reopened, 'cancel', today)
+        }
         else if (op.type === 'amount') await editExpenseInstallment(asRow(op.row), { amount: op.amount, dueDate: op.row.due_date, today })
         else if (op.type === 'pay') await markExpensePaid(op.row.id, { paid_amount: op.amount, expected_amount: op.amount })
         else if (op.type === 'unpay') await changeExpenseInstallmentStatus(asRow(op.row), 'undoPayment', today)
       }
       const snapshot = snapshotWithoutLinks(next, raw)
       if (JSON.stringify(snapshot) !== JSON.stringify(raw)) { await saveXRay(snapshot); setRaw(snapshot); setSavedAt(new Date().toISOString()) }
-      setInstallments(await listExpenseInstallments())
+      const rows = await listExpenseInstallments()
+      setInstallments(rows)
+      // Confere no banco o que foi gravado. Se algo não bateu, avisa em vez de fingir que salvou.
+      const missing = unsavedCosts(next, linkForecast(snapshot, rows))
+      if (missing.length) throw new Error(`Não ficou gravado: ${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ` e mais ${missing.length - 6}` : ''}.`)
     } catch (cause) {
       await reloadFromDatabase()
       throw new Error(`${cause.message || 'Não foi possível salvar.'} Recarreguei os dados do banco: confira e salve de novo.`, { cause })

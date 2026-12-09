@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { expenseOperations, linkForecast, snapshotWithoutLinks } from '../src/lib/xrayExpenseLink.js'
+import { expenseOperations, linkForecast, snapshotWithoutLinks, unsavedCosts } from '../src/lib/xrayExpenseLink.js'
 
 const raw = { forecast: { months: ['2026-12', '2027-01'], revenue: [{ name: 'Cliente', values: [1000, 1000] }],
   mugoCosts: [{ name: 'Antigo', values: [1, 1] }], personalCosts: [{ name: 'Antigo casa', values: [2, 2] }] } }
@@ -54,4 +54,21 @@ test('a foto do Raio-X não guarda os gastos ligados', () => {
   const saved = snapshotWithoutLinks(linkForecast(raw, rows), raw)
   assert.deepEqual(saved.forecast.mugoCosts, raw.forecast.mugoCosts)
   assert.equal(saved.forecast.linked, undefined)
+})
+
+test('zerar uma conta já paga desmarca e cancela (antes era ignorado e o valor voltava)', () => {
+  const before = linkForecast(raw, rows)
+  const after = structuredClone(before)
+  after.forecast.personalCosts[0].values[0] = 0 // Aluguel dez estava pago
+  const ops = expenseOperations(before, after).map((op) => [op.type, op.row?.id])
+  assert.deepEqual(ops, [['cancelPaid', 'i1']])
+})
+
+test('depois de salvar, aponta o que não ficou gravado no banco', () => {
+  const before = linkForecast(raw, rows)
+  const edited = structuredClone(before)
+  edited.forecast.personalCosts[1].values[0] = 0 // Luz dez zerada
+  assert.deepEqual(unsavedCosts(edited, before), ['Luz 12/26'])
+  const savedRows = rows.map((row) => (row.id === 'i5' || row.id === 'i6' ? { ...row, status: 'cancelled' } : row))
+  assert.deepEqual(unsavedCosts(edited, linkForecast(raw, savedRows)), [])
 })
