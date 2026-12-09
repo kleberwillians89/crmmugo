@@ -9,7 +9,7 @@ import { changeExpenseInstallmentStatus, createExpense, editExpenseInstallment, 
 import { expenseOperations, expenseValues, linkForecast, linkRevenue, snapshotWithoutLinks, unsavedCosts } from '../lib/xrayExpenseLink'
 import { listFinancialHubRecords } from '../services/data/financialHubRepository'
 import { isoInSaoPaulo } from '../lib/operationalCalendar'
-import { listInstallments } from '../services/data/financeRepository'
+import { confirmInstallmentReceipt, listInstallments } from '../services/data/financeRepository'
 import { FinancialStatementImport } from './FinancialStatementImport'
 import { FinancialXRayChecklist } from './FinancialXRayChecklist'
 import './FinancialXRayPage.css'
@@ -163,6 +163,14 @@ export function FinancialXRayPage() {
     setNotice(message)
   }
 
+  // Marcar "recebido" no Raio-X registra o recebimento em Receitas (valor que falta, data de hoje).
+  async function receive(receipts, name) {
+    const today = isoInSaoPaulo()
+    for (const receipt of receipts) await confirmInstallmentReceipt(receipt.id, { received_amount: receipt.amount, received_on: today, payment_method: 'other', notes: 'Marcado como recebido no Raio-X.' })
+    setReceivables(await listInstallments())
+    setNotice(`${name}: recebido. Já aparece em Receitas.`)
+  }
+
   async function onFile(event) {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -276,7 +284,7 @@ export function FinancialXRayPage() {
             </div>
           )}
 
-          {tab === 'checklist' && <FinancialXRayChecklist data={data} label={label} onSave={persist} />}
+          {tab === 'checklist' && <FinancialXRayChecklist data={data} label={label} onSave={persist} onReceive={receive} />}
 
           {tab === 'expenses' && (
             <div className="xray-stack">

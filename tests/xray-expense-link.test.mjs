@@ -72,3 +72,14 @@ test('depois de salvar, aponta o que não ficou gravado no banco', () => {
   const savedRows = rows.map((row) => (row.id === 'i5' || row.id === 'i6' ? { ...row, status: 'cancelled' } : row))
   assert.deepEqual(unsavedCosts(edited, linkForecast(raw, savedRows)), [])
 })
+
+test('entrada aberta leva o id e o valor que falta, para marcar recebido no Raio-X', async () => {
+  const { linkRevenue } = await import('../src/lib/xrayExpenseLink.js')
+  const linked = linkRevenue(raw, [
+    { id: 'r1', status: 'pending', due_date: '2026-12-10', amount: 1500, received_amount: 0, clients: { company_name: 'Wes' } },
+    { id: 'r2', status: 'paid', due_date: '2027-01-10', amount: 1500, received_amount: 1500, actual_brl_amount: 1500, clients: { company_name: 'Wes' } },
+  ])
+  const wes = linked.forecast.revenue.find((line) => line.name === 'Wes')
+  assert.deepEqual(wes.receipts, [[{ id: 'r1', amount: 1500 }], []])
+  assert.deepEqual(wes.done, [false, true])
+})

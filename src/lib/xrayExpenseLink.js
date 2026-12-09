@@ -46,17 +46,19 @@ export function linkRevenue(data, receivables, freelance = []) {
   if (!data?.forecast?.months?.length || !Array.isArray(receivables)) return data
   const months = data.forecast.months
   const groups = new Map()
-  const add = (name, monthIndex, value, done) => {
+  const add = (name, monthIndex, value, done, receipt = null) => {
     const id = `revenue|${fold(name)}`
-    if (!groups.has(id)) groups.set(id, { id, name, values: months.map(() => 0), done: months.map(() => null) })
+    if (!groups.has(id)) groups.set(id, { id, name, values: months.map(() => 0), done: months.map(() => null), receipts: months.map(() => []) })
     const group = groups.get(id)
+    if (receipt) group.receipts[monthIndex].push(receipt)
     group.values[monthIndex] = round(group.values[monthIndex] + value)
     group.done[monthIndex] = group.done[monthIndex] === null ? done : group.done[monthIndex] && done
   }
   for (const row of receivables) {
     const monthIndex = months.indexOf(String(row.due_date || '').slice(0, 7))
     if (monthIndex < 0 || !OPEN_RECEIVABLE(row)) continue
-    add(row.clients?.trade_name || row.clients?.company_name || row.description || 'Sem cliente', monthIndex, receivableValue(row), row.status === 'paid')
+    const open = row.status !== 'paid' ? { id: row.id, amount: round(Number(row.amount) - Number(row.received_amount || 0)) } : null
+    add(row.clients?.trade_name || row.clients?.company_name || row.description || 'Sem cliente', monthIndex, receivableValue(row), row.status === 'paid', open && open.amount > 0 ? open : null)
   }
   for (const row of freelance || []) {
     if (row.type !== 'income' || !['forecast', 'received', 'pending_confirmation'].includes(row.status) || (row.scope || 'business') !== 'business') continue
@@ -66,7 +68,7 @@ export function linkRevenue(data, receivables, freelance = []) {
   }
   const next = structuredClone(data)
   next.forecast.revenue = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map((group) => ({
-    linkId: group.id, name: group.name, values: group.values, done: group.done.map(Boolean),
+    linkId: group.id, name: group.name, values: group.values, done: group.done.map(Boolean), receipts: group.receipts,
     readOnly: true, kind: 'receita', assumption: 'Vem de Receitas ou do Caixa Freela.',
   }))
   next.forecast.revenueLinked = true

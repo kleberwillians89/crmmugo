@@ -40,7 +40,7 @@ function CheckList({ title, items, doneText, onToggle, busy }) {
 }
 
 // Recebido e pago: o que já entrou e o que já foi pago em cada mês da previsão.
-export function FinancialXRayChecklist({ data, label, onSave }) {
+export function FinancialXRayChecklist({ data, label, onSave, onReceive }) {
   const months = data.forecast.months
   const [month, setMonth] = useState(months.includes(currentMonth()) ? currentMonth() : months[0])
   const [busy, setBusy] = useState(false)
@@ -49,7 +49,15 @@ export function FinancialXRayChecklist({ data, label, onSave }) {
   if (!list) return null
 
   async function toggle(item) {
-    if (item.side === 'receive' && data.forecast?.revenueLinked) { setError('Marque o recebimento em Financeiro › Receitas (ou no Caixa Freela, se for avulso).'); return }
+    // Entradas vêm de Receitas: marcar aqui registra o recebimento lá (mesmo dado nas duas telas).
+    if (item.side === 'receive' && data.forecast?.revenueLinked) {
+      if (item.done) { setError('Para desfazer um recebimento, abra Financeiro › Receitas.'); return }
+      const receipts = data.forecast[item.key]?.[item.index]?.receipts?.[list.monthIndex] || []
+      if (!receipts.length || !onReceive) { setError('Essa entrada está no Caixa Freela: marque lá.'); return }
+      setBusy(true); setError('')
+      try { await onReceive(receipts, item.name) } catch (cause) { setError(cause.message || 'Não foi possível registrar o recebimento.') } finally { setBusy(false) }
+      return
+    }
     setBusy(true); setError('')
     try { await onSave(setForecastDone(data, item.key, item.index, list.monthIndex, !item.done), item.done ? `${item.name}: desmarcado.` : `${item.name}: marcado como ${item.side === 'receive' ? 'recebido' : 'pago'}.`) }
     catch (cause) { setError(cause.message || 'Não foi possível salvar.') }
