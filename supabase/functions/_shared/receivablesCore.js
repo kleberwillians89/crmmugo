@@ -101,3 +101,19 @@ export function payablesReply(summary, period, brl) {
   }
   return lines.join('\n')
 }
+
+// "paguei 2000 aluguel": antes de criar um gasto novo, procura a conta já prevista em Contas a pagar
+// (mesmo nome, vencendo neste mês ou atrasada). Devolve a conta quando há uma só candidata clara.
+const foldBill = (text = '') => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+export function matchPlannedBill(rows, description, amount, todayIso) {
+  const needle = foldBill(description)
+  if (needle.length < 3) return null
+  const month = todayIso.slice(0, 7)
+  const open = (rows || []).filter((row) => ['pending', 'partial', 'overdue', 'draft'].includes(row.status) && String(row.due_date || '').slice(0, 7) <= month)
+  const named = (test) => open.filter((row) => test(foldBill(row.expenses?.name)))
+  let found = named((name) => name === needle)
+  if (!found.length) found = named((name) => name.length >= 3 && (name.includes(needle) || needle.includes(name)))
+  if (found.length > 1) { const thisMonth = found.filter((row) => row.due_date.startsWith(month)); if (thisMonth.length) found = thisMonth }
+  if (found.length > 1) { const same = found.filter((row) => Math.abs(Number(row.amount) - Number(amount)) < 0.01); if (same.length) found = same }
+  return found.length === 1 ? found[0] : null
+}
