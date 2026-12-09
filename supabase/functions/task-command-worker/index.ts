@@ -5,7 +5,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { HELP_TEXT, REFERENTIAL_ALL_WORDS, parseMultiSelection, parseNamedDelegation, parseSelfTask, selectionActionIntent, REFERENTIAL_ORDINAL_MAP, foldReferential, foldText, hasExplicitWriteSignal, isTaskCreationCommandOnly, parseInternalCommand, parseTaskSchedule, resolveRelativeDate, splitInlineNumberedList, taskShortId, taskTitleFromText } from '../_shared/internalCommandCore.js'
 import { getMemberTaskReadModel } from '../_shared/internalAssistantReadModel.js'
 import { SCOPE_LABEL, goalBalance, pickGoal, reserveSuggestion, reservesReply } from '../_shared/reservesCore.js'
-import { payablesReply, receivablePeriod, receivablesReply, summarizePayables, summarizeReceivables } from '../_shared/receivablesCore.js'
+import { matchPlannedBill, payablesReply, receivablePeriod, receivablesReply, summarizePayables, summarizeReceivables } from '../_shared/receivablesCore.js'
 import { answerSystem, answerWithLlm, isGenericClarify, snapshotText, toTurns } from '../_shared/crmAnswerCore.js'
 import { collectionConfirmation, collectionPhoneOptions, collectionPhoneQuestion, parseCollectionAmount } from '../_shared/collectionCore.js'
 import { asaasConfigFromEnv, ensureAsaasCharge } from '../_shared/asaasCore.js'
@@ -581,7 +581,7 @@ async function execute(admin: any, event: any, command: any) {
     }
     const patch = unpaid
       ? { status: row.due_date < today() ? 'overdue' : 'pending', paid_amount: 0, paid_at: null, payment_method: null }
-      : { status: 'paid', paid_amount: row.amount, paid_at: new Date().toISOString(), confirmed_for_payment_at: new Date().toISOString() }
+      : (() => { const paid = Number(event.session.context.paid_amount) > 0 ? Number(event.session.context.paid_amount) : Number(row.amount); return { status: 'paid', amount: paid, paid_amount: paid, paid_at: new Date().toISOString(), confirmed_for_payment_at: new Date().toISOString() } })()
     const updated = await admin.from('expense_installments').update(patch).eq('id', row.id).eq('organization_id', org)
       .eq('status', original_status).eq('paid_amount', original_paid_amount).select('id').maybeSingle()
     if (updated.error) throw updated.error
@@ -955,6 +955,17 @@ async function execute(admin: any, event: any, command: any) {
     const prior=await admin.from('financial_command_confirmations').select('id,amount,description,status').eq('organization_id',org).eq('team_member_id',event.team_member_id).eq('status','pending').gt('expires_at',new Date().toISOString()).maybeSingle()
     if(prior.error)throw prior.error
     if(prior.data)return{status:'confirmation_required',reply:`Já existe uma confirmação pendente: registrar ${brl(Number(prior.data.amount))} em ${prior.data.description}? Responda “sim” ou “não”.`}
+    // "paguei 2000 aluguel": se a conta já está prevista em Contas a pagar, marca ela como paga em vez de criar outra.
+    if(/\b(?:paguei|pagamos)\b/.test(foldText(command.raw_text||event.raw_text||''))&&await canConfirmPayable(admin,event)){
+      const scopes=await allowedScopes(admin,event)
+      const bills=scopes.length?await expenseRows(admin,org,scopes,query=>query.in('status',[...openExpenseStatuses,'draft'])):[]
+      const bill=matchPlannedBill(bills,command.description||command.category_name,command.amount,today())
+      if(bill){
+        await saveAssistantSession(admin,event,{state:'awaiting_confirmation',active_intent:'UPDATE_PAYABLE',context:{unpaid:false,original_status:bill.status,original_paid_amount:bill.paid_amount,paid_amount:command.amount},pending_action:'confirm_payable',pending_entity_type:'expense_installments',pending_entity_id:bill.id})
+        const diff=Math.abs(Number(bill.amount)-Number(command.amount))>=0.01?` (previsto ${brl(Number(bill.amount))}, fica ${brl(command.amount)})`:''
+        return{status:'confirmation_required',reply:`Achei a conta prevista: ${payableLabel(bill)}. Marcar como paga com ${brl(command.amount)}${diff}? Responda “sim” ou “não”.`}
+      }
+    }
     const inserted=await admin.from('financial_command_confirmations').insert({organization_id:org,command_event_id:event.id,team_member_id:event.team_member_id,amount:command.amount,description:clean(command.description||command.category_name||'Despesa'),category_name:clean(command.category_name||'')||null,action_type:'expense',payload:{financial_scope:expenseScope,paid:/\b(?:gastei|gastamos|paguei|pagamos|comprei|compramos)\b/.test(foldText(command.raw_text || event.raw_text)) && await canConfirmPayable(admin,event),date:command.due_date&&command.due_date<=today()?command.due_date:today()}}).select('id').single()
     if(inserted.error)throw inserted.error
     await recordEvent(admin,event,'financial_confirmation_requested','Confirmação financeira solicitada',event.raw_text,{confirmation_id:inserted.data.id,amount:command.amount})
