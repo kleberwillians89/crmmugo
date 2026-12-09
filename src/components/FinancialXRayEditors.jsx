@@ -126,6 +126,13 @@ export function ForecastEditor({ data, onSave, label }) {
               </div>
               {forecast[key].map((line, index) => (
                 <div key={`${key}-${index}`} className="xray-editor-row" style={cols}>
+                  {line.readOnly ? (
+                    <>
+                      <span className="xray-editor-name"><span title={line.assumption}>{line.name}</span></span>
+                      {line.values.map((value, monthIndex) => <span key={months[monthIndex]} className="num">{money(value)}</span>)}
+                      <span />
+                    </>
+                  ) : (<>
                   <span className="xray-editor-name">
                     <input value={line.name} aria-label="Nome da linha" onChange={(event) => setDraft(updateForecastLine(draft, key, index, { name: event.target.value }))} />
                     {isAssumption(line.assumption) && <em className="xray-tag warn" title={line.assumption}>suposição</em>}
@@ -134,9 +141,12 @@ export function ForecastEditor({ data, onSave, label }) {
                     <MoneyCell key={months[monthIndex]} value={value} label={`${line.name} em ${label(months[monthIndex])}`} onChange={(next) => setDraft(setForecastValue(draft, key, index, monthIndex, next))} />
                   ))}
                   <button className="xray-icon" title="Apagar linha" aria-label={`Apagar ${line.name}`} onClick={() => setDraft(removeForecastLine(draft, key, index))}><Trash2 size={15} /></button>
+                  </>)}
                 </div>
               ))}
-              <button className="xray-add" onClick={() => setDraft(addForecastLine(draft, key, groupIndex === 0 ? 'Novo cliente' : 'Novo gasto'))}><Plus size={14} /> {groupIndex === 0 ? 'Adicionar entrada' : 'Adicionar gasto'}</button>
+              {key === 'revenue' && forecast.revenueLinked ? (
+                <p className="xray-muted">Entradas de contrato: edite em Financeiro › Receitas. Avulsas (Wes, reembolso): Caixa Freela.</p>
+              ) : <button className="xray-add" onClick={() => setDraft(addForecastLine(draft, key, groupIndex === 0 ? 'Novo cliente' : 'Novo gasto'))}><Plus size={14} /> {groupIndex === 0 ? 'Adicionar entrada' : 'Adicionar gasto'}</button>}
             </div>
           ))}
           <div className="xray-editor-row total" style={cols}>

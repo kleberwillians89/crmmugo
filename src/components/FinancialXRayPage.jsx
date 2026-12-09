@@ -6,7 +6,8 @@ import { averageOf, categoryAverages, clientSummary, forecastAssumptions, foreca
 import { ForecastEditor, HistoryEditor, SpendingCaps, WhyBreakdown } from './FinancialXRayEditors'
 import { getLatestXRay, saveXRay } from '../services/data/financialXRayRepository'
 import { changeExpenseInstallmentStatus, createExpense, editExpenseInstallment, listExpenseInstallments, markExpensePaid, renameExpense } from '../services/data/expensesRepository'
-import { expenseOperations, expenseValues, linkForecast, snapshotWithoutLinks } from '../lib/xrayExpenseLink'
+import { expenseOperations, expenseValues, linkForecast, linkRevenue, snapshotWithoutLinks } from '../lib/xrayExpenseLink'
+import { listFinancialHubRecords } from '../services/data/financialHubRepository'
 import { isoInSaoPaulo } from '../lib/operationalCalendar'
 import { listInstallments } from '../services/data/financeRepository'
 import { FinancialStatementImport } from './FinancialStatementImport'
@@ -16,18 +17,6 @@ import './FinancialXRayPage.css'
 const money = (value) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 const dateBr = (value) => (value ? new Date(value).toLocaleDateString('pt-BR') : '')
 const AVERAGE_MONTHS = ['2026-09', '2026-10', '2026-11']
-const OPEN_RECEIVABLE = (row) => !['cancelled', 'refunded', 'failed', 'draft'].includes(row.status)
-
-// Entradas de um mês previsto vêm de Receitas (parcelas do CRM), agrupadas por cliente.
-function receivablesByClient(receivables, month) {
-  const totals = new Map()
-  receivables.filter((row) => String(row.due_date || '').startsWith(month) && OPEN_RECEIVABLE(row)).forEach((row) => {
-    const name = row.clients?.trade_name || row.clients?.company_name || row.description || 'Sem cliente'
-    const value = Number(row.actual_brl_amount ?? row.projected_brl_amount ?? row.amount) || 0
-    totals.set(name, (totals.get(name) || 0) + value)
-  })
-  return [...totals].map(([label, value]) => ({ label, value: Math.round(value * 100) / 100 })).filter((row) => row.value > 0).sort((a, b) => b.value - a.value)
-}
 const TABS = [
   ['summary', 'Resumo'],
   ['forecast', 'Próximos 3 meses'],
@@ -65,7 +54,13 @@ export function FinancialXRayPage() {
   const [raw, setRaw] = useState(null)
   const [installments, setInstallments] = useState(null)
   // Raio-X ligado a Despesas: nos meses da previsão, os gastos vêm de Contas a pagar.
-  const data = useMemo(() => (raw && installments ? linkForecast(raw, installments) : raw), [raw, installments])
+  const [freelance, setFreelance] = useState([])
+  const [receivables, setReceivables] = useState(null)
+  // Uma fonte só: gastos = Despesas; entradas = Receitas + Caixa Freela. A foto do Raio-X guarda só histórico e o resto.
+  const data = useMemo(() => {
+    const withCosts = raw && installments ? linkForecast(raw, installments) : raw
+    return withCosts && receivables ? linkRevenue(withCosts, receivables, freelance) : withCosts
+  }, [raw, installments, receivables, freelance])
   const [savedAt, setSavedAt] = useState('')
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
@@ -73,7 +68,6 @@ export function FinancialXRayPage() {
   const [tab, setTab] = useState('summary')
   const [showWhy, setShowWhy] = useState(false)
   const [chosenPeriod, setPeriod] = useState(() => isoInSaoPaulo().slice(0, 7))
-  const [receivables, setReceivables] = useState(null)
   const [editMonth, setEditMonth] = useState('')
   const input = useRef(null)
 
@@ -89,11 +83,13 @@ export function FinancialXRayPage() {
       .catch((cause) => { if (active) { setError(cause.message); setStatus('ready') } })
     listExpenseInstallments().then((rows) => { if (active) setInstallments(rows) }).catch(() => {})
     listInstallments().then((rows) => { if (active) setReceivables(rows) }).catch(() => {})
+    listFinancialHubRecords().then((hub) => { if (active) setFreelance(hub.freelance || []) }).catch(() => {})
     // Ao voltar para a aba, busca de novo contas e receitas (podem ter mudado em Despesas, Receitas, outra aba ou SQL).
     const refresh = () => {
       if (document.visibilityState !== 'visible') return
       listExpenseInstallments().then((rows) => { if (active) setInstallments(rows) }).catch(() => {})
       listInstallments().then((rows) => { if (active) setReceivables(rows) }).catch(() => {})
+      listFinancialHubRecords().then((hub) => { if (active) setFreelance(hub.freelance || []) }).catch(() => {})
     }
     document.addEventListener('visibilitychange', refresh)
     return () => { active = false; document.removeEventListener('visibilitychange', refresh) }
@@ -107,13 +103,6 @@ export function FinancialXRayPage() {
     if (!data) return null
     const totals = monthlyTotals(data)
     const planned = period !== 'avg' && !data.months.includes(period) ? forecastMonthView(data.forecast, period) : null
-    if (planned && receivables) {
-      const clients = receivablesByClient(receivables, period)
-      planned.why = { ...planned.why, clients }
-      planned.clients = clients.map((row) => ({ client: row.label, total: row.value, months: 1, active: true }))
-      planned.average = { ...planned.average, revenue: Math.round(clients.reduce((total, row) => total + row.value, 0) * 100) / 100 }
-      planned.average.balance = Math.round((planned.average.revenue - planned.average.mugo - planned.average.personal) * 100) / 100
-    }
     if (planned) {
       return { totals, planned: true, average: planned.average, why: planned.why, forecast: forecastTotals(data.forecast), categories: planned.categories, alerts: [], clients: planned.clients, assumptions: forecastAssumptions(data.forecast) }
     }
@@ -126,7 +115,7 @@ export function FinancialXRayPage() {
       clients: clientSummary(data, period === 'avg' ? data.months : periodMonths),
       assumptions: forecastAssumptions(data.forecast),
     }
-  }, [data, period, periodMonths, receivables])
+  }, [data, period, periodMonths])
 
   async function reloadFromDatabase() {
     const [latest, rows] = await Promise.all([getLatestXRay().catch(() => null), listExpenseInstallments().catch(() => null)])

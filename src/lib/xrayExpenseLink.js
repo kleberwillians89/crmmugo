@@ -35,6 +35,44 @@ export function linkForecast(data, installments) {
   return next
 }
 
+// Entradas dos meses da previsão: vêm de Receitas (parcelas dos contratos) + Caixa Freela (entradas avulsas).
+// No Raio-X ficam só para ver; muda-se em Receitas ou no Caixa Freela, que são a fonte única.
+const OPEN_RECEIVABLE = (row) => !['cancelled', 'refunded', 'failed', 'draft'].includes(row.status)
+export function receivableValue(row) {
+  // Em BRL o banco grava actual_brl_amount = received_amount (0 enquanto não recebe): por isso || e não ??.
+  return round(Number(row.actual_brl_amount) || Number(row.received_amount) || Number(row.projected_brl_amount) || Number(row.amount) || 0)
+}
+export function linkRevenue(data, receivables, freelance = []) {
+  if (!data?.forecast?.months?.length || !Array.isArray(receivables)) return data
+  const months = data.forecast.months
+  const groups = new Map()
+  const add = (name, monthIndex, value, done) => {
+    const id = `revenue|${fold(name)}`
+    if (!groups.has(id)) groups.set(id, { id, name, values: months.map(() => 0), done: months.map(() => null) })
+    const group = groups.get(id)
+    group.values[monthIndex] = round(group.values[monthIndex] + value)
+    group.done[monthIndex] = group.done[monthIndex] === null ? done : group.done[monthIndex] && done
+  }
+  for (const row of receivables) {
+    const monthIndex = months.indexOf(String(row.due_date || '').slice(0, 7))
+    if (monthIndex < 0 || !OPEN_RECEIVABLE(row)) continue
+    add(row.clients?.trade_name || row.clients?.company_name || row.description || 'Sem cliente', monthIndex, receivableValue(row), row.status === 'paid')
+  }
+  for (const row of freelance || []) {
+    if (row.type !== 'income' || !['forecast', 'received', 'pending_confirmation'].includes(row.status) || (row.scope || 'business') !== 'business') continue
+    const monthIndex = months.indexOf(String(row.competence || row.movement_date || '').slice(0, 7))
+    if (monthIndex < 0) continue
+    add(row.project_source || 'Freela', monthIndex, round(row.amount), row.status === 'received')
+  }
+  const next = structuredClone(data)
+  next.forecast.revenue = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map((group) => ({
+    linkId: group.id, name: group.name, values: group.values, done: group.done.map(Boolean),
+    readOnly: true, kind: 'receita', assumption: 'Vem de Receitas ou do Caixa Freela.',
+  }))
+  next.forecast.revenueLinked = true
+  return next
+}
+
 // O que mudou nos gastos entre a versão ligada (antes) e a editada (depois) → operações em Despesas.
 export function expenseOperations(before, after) {
   const months = after.forecast.months
@@ -79,7 +117,9 @@ export function snapshotWithoutLinks(edited, raw) {
   const next = structuredClone(edited)
   next.forecast.mugoCosts = structuredClone(raw.forecast.mugoCosts || [])
   next.forecast.personalCosts = structuredClone(raw.forecast.personalCosts || [])
+  if (next.forecast.revenueLinked) next.forecast.revenue = structuredClone(raw.forecast.revenue || [])
   delete next.forecast.linked
+  delete next.forecast.revenueLinked
   return next
 }
 

@@ -49,6 +49,7 @@ export function FinancialXRayChecklist({ data, label, onSave }) {
   if (!list) return null
 
   async function toggle(item) {
+    if (item.side === 'receive' && data.forecast?.revenueLinked) { setError('Marque o recebimento em Financeiro › Receitas (ou no Caixa Freela, se for avulso).'); return }
     setBusy(true); setError('')
     try { await onSave(setForecastDone(data, item.key, item.index, list.monthIndex, !item.done), item.done ? `${item.name}: desmarcado.` : `${item.name}: marcado como ${item.side === 'receive' ? 'recebido' : 'pago'}.`) }
     catch (cause) { setError(cause.message || 'Não foi possível salvar.') }
