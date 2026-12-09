@@ -93,7 +93,9 @@ export function expenseOperations(before, after) {
         const value = round(line.values[monthIndex])
         const was = round(rows.reduce((total, row) => total + row.amount, 0))
         if (!rows.length && value > 0) ops.push({ type: 'create', name: line.name.trim() || 'Novo gasto', area, month, amount: value, paid: Boolean(line.done?.[monthIndex]) })
-        else if (rows.length && value <= 0) rows.filter((row) => row.status !== 'paid' && row.paid === 0).forEach((row) => ops.push({ type: 'cancel', row }))
+        // Zerar = a conta não existe neste mês. Se já estava marcada como paga, desmarca e cancela
+        // (antes isso era ignorado sem aviso e o valor voltava depois de salvar).
+        else if (rows.length && value <= 0) rows.forEach((row) => ops.push({ type: row.status === 'paid' || row.paid > 0 ? 'cancelPaid' : 'cancel', row }))
         else if (rows.length && value !== was) {
           const target = rows.find((row) => row.status !== 'paid') || rows[0]
           const amount = round(target.amount + value - was)
@@ -107,9 +109,34 @@ export function expenseOperations(before, after) {
         }
       })
     }
-    for (const line of old) if (!kept.has(line)) (line.links || []).flat().filter((row) => row.status !== 'paid' && row.paid === 0).forEach((row) => ops.push({ type: 'cancel', row }))
+    for (const line of old) if (!kept.has(line)) (line.links || []).flat().forEach((row) => ops.push({ type: row.status === 'paid' || row.paid > 0 ? 'cancelPaid' : 'cancel', row }))
   }
   return ops
+}
+
+// Depois de salvar: confere, linha por linha, se o banco ficou igual ao que foi editado.
+// Devolve a lista do que não bateu (vazia = tudo gravado).
+export function unsavedCosts(edited, saved) {
+  const months = edited.forecast.months
+  const label = (month) => month.slice(5, 7) + '/' + month.slice(2, 4)
+  const problems = []
+  for (const key of ['mugoCosts', 'personalCosts']) {
+    const actual = new Map()
+    for (const line of saved.forecast[key] || []) actual.set(fold(line.name), line.values)
+    const expected = new Map()
+    for (const line of edited.forecast[key] || []) {
+      const name = fold(line.name)
+      if (!name) continue
+      const sum = expected.get(name) || { name: line.name.trim(), values: months.map(() => 0) }
+      line.values.forEach((value, index) => { sum.values[index] = round(sum.values[index] + (Number(value) || 0)) })
+      expected.set(name, sum)
+    }
+    for (const [name, line] of expected) {
+      const got = actual.get(name) || months.map(() => 0)
+      months.forEach((month, index) => { if (round(got[index]) !== round(line.values[index])) problems.push(`${line.name} ${label(month)}`) })
+    }
+  }
+  return problems
 }
 
 // Antes de salvar a foto do Raio-X: os gastos ligados não vão para a foto (a foto guarda só o resto).
