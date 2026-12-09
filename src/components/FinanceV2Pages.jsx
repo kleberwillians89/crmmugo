@@ -279,12 +279,16 @@ export function AccountsPayablePage() {
         await validateExpenseInstallment(row.id, row.status);
       } else if (action === "pay") {
         await markExpensePaid(row.id, { paid_amount: row.amount, expected_amount: row.amount });
+      } else if (action === "cancelPaid") {
+        // Conta paga: desmarca o pagamento e cancela (não apaga).
+        const reopened = await changeExpenseInstallmentStatus(row, "undoPayment", isoInSaoPaulo());
+        await changeExpenseInstallmentStatus(reopened, "cancel", isoInSaoPaulo());
       } else {
         await changeExpenseInstallmentStatus(row, action, isoInSaoPaulo());
       }
       const messages = {
         validate: "validada", pay: "marcada como paga", undoPayment: "reaberta",
-        cancel: "cancelada", restore: "restaurada",
+        cancel: "cancelada", cancelPaid: "cancelada", restore: "restaurada",
       };
       setPaidNotice(`${row.expenses?.name || "Conta"} ${messages[action]}.`);
       await data.reload();
@@ -681,12 +685,10 @@ function PayablesTable({ title, rows, canWrite, paying, onPaid, requiresValidati
                       onClick={() => setInstallmentEdit({ id: row.id, value: Number(row.amount).toFixed(2).replace(".", ","), dueDate: row.due_date, error: "" })}>
                       Editar
                     </button>
-                    {!isPaid && (
-                      <button type="button" className="link-button" disabled={busy}
-                        onClick={() => onPaid(row, isCancelled ? "restore" : "cancel")}>
-                        {isCancelled ? "Restaurar" : "Cancelar"}
-                      </button>
-                    )}
+                    <button type="button" className="link-button" disabled={busy}
+                      onClick={() => onPaid(row, isCancelled ? "restore" : isPaid || Number(row.paid_amount) > 0 ? "cancelPaid" : "cancel")}>
+                      {isCancelled ? "Restaurar" : "Cancelar"}
+                    </button>
                   </div>
                 )}
               </li>
