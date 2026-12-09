@@ -4,7 +4,7 @@ import {useEffect,useMemo,useState} from 'react'
 import {Check,Plus,X} from 'lucide-react'
 import {PageHeader} from './PageHeader'
 import {FeedbackMessage} from './FeedbackMessage'
-import {confirmInstallmentReceipt,createAsaasCharge,createInstallment,ensureRecurringInstallments,listInstallments,recordBillingPrepared,updateOpenInstallmentAmount} from '../services/data/financeRepository'
+import {confirmInstallmentReceipt,createAsaasCharge,createInstallment,ensureStandaloneContract,ensureRecurringInstallments,listInstallments,recordBillingPrepared,updateOpenInstallmentAmount} from '../services/data/financeRepository'
 import {billingPhoneOptions,listClientContacts} from '../services/data/clientContactsRepository'
 import {listContracts} from '../services/data/contractsRepository'
 import {getOrganizationSettings} from '../services/data/settingsRepository'
@@ -34,7 +34,7 @@ export function FinancePage(){const [reserveHint,setReserveHint]=useState(null);
   const hasFilters=typeFilter!=='all'||clientFilter!=='all'||statusFilter!=='all'
   const clearFilters=()=>{setTypeFilter('all');setClientFilter('all');setStatusFilter('all')}
   async function savePayment(values){try{await confirmInstallmentReceipt(payment.id,values);const percentage=await getReservePercentage().catch(()=>10),reserve=suggestedReserve(values.received_amount,percentage);setReserveHint(reserve>0?{amount:reserve,percentage,received:values.received_amount}:null);setPayment(null);await load()}catch(cause){setError(errorPresentation(cause,'Não foi possível registrar o recebimento.',{operation:'confirmar recebimento',entity:'parcela',id:payment.id}));throw cause}}
-  async function saveInstallment(values){const paid=values.status==='paid',record=await createInstallment({...values,received_amount:0,status:paid?'pending':values.status,provider:'manual',source:'manual'});if(paid)await confirmInstallmentReceipt(record.id,{received_amount:values.received_amount,received_on:values.received_on,payment_method:'other',notes:values.notes});await load()}
+  async function saveInstallment(input){const {avulso,...base}=input,values=avulso?{...base,...await ensureStandaloneContract(avulso.name,base.due_date)}:base;const paid=values.status==='paid',record=await createInstallment({...values,received_amount:0,status:paid?'pending':values.status,provider:'manual',source:'manual'});if(paid)await confirmInstallmentReceipt(record.id,{received_amount:values.received_amount,received_on:values.received_on,payment_method:'other',notes:values.notes});await load()}
   // Cobrança: escolhe o número (contatos do cliente) e permite editar o valor antes de abrir o WhatsApp.
   async function prepare(item){
     const client=item.clients||{}
