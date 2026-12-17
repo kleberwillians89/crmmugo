@@ -7,6 +7,7 @@ const BREADCRUMBS = {
   contracts: ["CRM", "Contratos"],
   inbox: ["Comunicação", "Caixa de entrada"],
   automations: ["Comunicação", "Automações"],
+  campaigns: ["Comunicação", "Campanhas"],
   templates: ["Comunicação", "Templates"],
   whatsapp: ["Comunicação", "WhatsApp"],
   "finance-summary": ["Financeiro", "Visão financeira"],

@@ -4,6 +4,7 @@ import {resolveMetaTransportForConnection} from '../_shared/metaAppConnection.js
 import {brazilianPhoneCandidates} from '../_shared/internalCommandCore.js'
 import {getOperationalWindow} from '../_shared/operationalCalendar.js'
 import {generateStructured,transcribeAudio} from '../_shared/aiProvider.js'
+import {messageTextForAi} from '../_shared/whatsappWebhookCore.js'
 import {CTA_RESEND_TEXT,PRICE_HANDOFF_TEXT,ctaResendDue,isPriceRequest,orderCtasForOwner,FOLLOWUP_FALLBACK,FOLLOWUP_SCHEMA,buildKnowledgePrompt,SECOND_CTA_TEXT,buildTriageCtas,interactiveCtaBody,mentionsTeam,composeHandoffResponse,followupDue,pendingInboundText,stripUnauthorizedLinks} from '../_shared/attendanceCore.js'
 import {trackCtas} from '../_shared/ctaTracking.js'
 import {CONVERSATION_PRINCIPLES,UNDERSTANDING_SCHEMA,conversationModelInput,conversationTrace,scopedConversationState,advanceConversationState} from '../_shared/conversationKernel.js'
@@ -191,9 +192,10 @@ async function processEvent(admin:any,event:any){
     ])
     const attendance={knowledge:knowledgeResult.error?[]:(knowledgeResult.data||[]),ownerFirstName:commercialOwnerName?commercialOwnerName.split(' ')[0]:null,operationalOpen:attendanceWindow.open,approvedTemplates}
     const finalize=(text:string)=>stripUnauthorizedLinks(text,{meetingLink:settingsResult.data.meeting_link,knowledge:attendance.knowledge})
-    const history=await admin.from('whatsapp_messages').select('direction,text_content,created_at').eq('organization_id',event.organization_id).eq('conversation_id',event.conversation_id).not('message_type','in','(unsupported,unknown)').order('created_at',{ascending:false}).limit(14)
+    const history=await admin.from('whatsapp_messages').select('direction,text_content,message_type,media,created_at').eq('organization_id',event.organization_id).eq('conversation_id',event.conversation_id).not('message_type','in','(unsupported,unknown,reaction)').order('created_at',{ascending:false}).limit(14)
     if(history.error)throw history.error
-    const messages=(history.data||[]).reverse(),inbound=messages.filter((row:any)=>row.direction==='in').at(-1)?.text_content||''
+    // Mídia sem legenda entra como descrição ("[o contato enviou uma foto]"), nunca como texto vazio.
+    const messages=(history.data||[]).reverse().map((row:any)=>({...row,text_content:messageTextForAi(row)})),inbound=messages.filter((row:any)=>row.direction==='in').at(-1)?.text_content||''
 
     const opportunityResult=await admin.from('commercial_opportunities').select('*').eq('organization_id',event.organization_id).eq('conversation_id',event.conversation_id).not('stage','in','(won,lost)').maybeSingle()
     if(opportunityResult.error)throw opportunityResult.error

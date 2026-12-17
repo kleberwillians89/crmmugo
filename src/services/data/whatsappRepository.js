@@ -2,6 +2,7 @@ import { getSupabaseClient, getSupabasePublicConfig } from '../../lib/supabase/c
 import { getConversationIdentifier, RETRYABLE_WHATSAPP_CODES, WHATSAPP_OPERATION_CONTRACTS } from '../whatsapp/operationContracts.js'
 import { blockWhatsAppAuth, buildWhatsAppHeaders, isWhatsAppAuthBlocked, resolveWhatsAppSession } from '../whatsapp/authGuard.js'
 export { getConversationIdentifier, hasValidConversationIdentifier } from '../whatsapp/operationContracts.js'
+import { messagePreview, needsHumanReply } from '../whatsapp/messagePresentation.js'
 
 const clean = value => String(value ?? '').trim()
 const digits = value => clean(value).replace(/\D/g, '')
@@ -147,7 +148,7 @@ function normalizeConversation(item = {}) {
     phone: digits(waId || item.telefone || item.contact_phone),
     name: clean(item.name || contact.display_name || contact.profile_name || item.contact_name || item.push_name) || (waId ? `Contato • final ${waId.slice(-4)}` : 'Contato sem identificação'),
     clientId: item.client_id || contact.client_id || null,
-    preview: clean(item.last_message || item.last_message_text || item.preview || lastMessage.text_content || (lastMessage.template_name ? `Modelo: ${lastMessage.template_name}` : '')),
+    preview: clean(item.last_message || item.last_message_text || item.preview || messagePreview(lastMessage)),
     updatedAt: item.updated_at || item.last_message_at || item.created_at || null,
     unread: Number(item.unread_count || item.unread || 0),
     owner: clean(item.assigned_to || item.human_owner || item.owner),
@@ -156,7 +157,8 @@ function normalizeConversation(item = {}) {
     attendanceMode: clean(item.attendance_mode) || (item.automation_paused ? 'paused' : item.bot_enabled === false ? 'human' : 'bot'),
     automationPaused: Boolean(item.automation_paused),
     botEnabled: item.bot_enabled !== false,
-    awaitingHuman: Boolean(item.awaiting_human || item.handoff_pending || item.handoff_active),
+    awaitingHuman: Boolean(item.awaiting_human || item.handoff_pending || item.handoff_active || needsHumanReply(item)),
+    waitingSinceAt: needsHumanReply(item) ? item.last_inbound_at : null,
     collection: Boolean(item.collection_pending || item.cobranca || item.billing_status || lastMessage.template_name === 'mugo_alerta_pagamento_pendente'),
     serviceWindowOpen: explicitWindow === undefined || explicitWindow === null ? (windowExpiresAt ? new Date(windowExpiresAt).getTime() > Date.now() : null) : Boolean(explicitWindow),
     serviceWindowExpiresAt: windowExpiresAt,
@@ -208,7 +210,7 @@ export async function listConversations(filters = {}, options) {
   if (error) throw new WhatsAppOperationError({ code: 'WHATSAPP_HISTORY_UNAVAILABLE', message: 'Não foi possível carregar a Caixa de Entrada do CRM.', status: 503, details: { database_code: error.code } })
   if (!conversations?.length) return []
   const history = await client.from('whatsapp_messages')
-    .select('conversation_id,text_content,template_name,status,created_at,sent_at,provider_timestamp')
+    .select('conversation_id,message_type,text_content,template_name,status,created_at,sent_at,provider_timestamp')
     .in('conversation_id', conversations.map((item) => item.id))
     .order('created_at', { ascending: false })
   if (history.error) throw new WhatsAppOperationError({ code: 'WHATSAPP_HISTORY_UNAVAILABLE', message: 'Não foi possível carregar as últimas mensagens do CRM.', status: 503, details: { database_code: history.error.code } })
@@ -312,4 +314,35 @@ function normalizePhone(value) {
   if (phone.startsWith('00')) phone = phone.slice(2)
   if (!phone.startsWith('55') && (phone.length === 10 || phone.length === 11)) phone = `55${phone}`
   return phone
+}
+
+// Mídia recebida (foto, áudio, vídeo, documento). Vem como arquivo, não JSON, por isso não passa
+// pelo invoke(): o Edge Function busca na Meta com o token da conexão e devolve o binário.
+const mediaCache = new Map()
+export async function fetchMessageMedia(messageId) {
+  const id = clean(messageId)
+  if (!id) throw new WhatsAppOperationError({ code: 'INVALID_PAYLOAD', message: 'Mensagem inválida.', status: 400 })
+  if (mediaCache.has(id)) return mediaCache.get(id)
+  const request = (async () => {
+    const client = getSupabaseClient()
+    if (!client) throw new WhatsAppOperationError({ code: 'AUTH_SESSION_MISSING', message: 'Sua sessão expirou. Entre novamente no CRM.', status: 401 })
+    const { session } = await resolveWhatsAppSession(client)
+    if (!session?.access_token) throw new WhatsAppOperationError({ code: 'AUTH_SESSION_MISSING', message: 'Sua sessão expirou. Entre novamente no CRM.', status: 401 })
+    const config = getSupabasePublicConfig()
+    const workspaceId = clean(session.user?.app_metadata?.workspace_id || session.user?.workspace_id)
+    const response = await fetch(`${config.url.replace(/\/$/, '')}/functions/v1/mugozap-api`, {
+      method: 'POST',
+      headers: { ...buildWhatsAppHeaders(session, config.key, workspaceId), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operation: 'get_media', payload: { message_id: id } }),
+    })
+    const contentType = response.headers.get('content-type') || ''
+    if (!response.ok || contentType.includes('application/json')) {
+      const body = await response.json().catch(() => ({}))
+      throw new WhatsAppOperationError(body, 'Não foi possível abrir a mídia.')
+    }
+    return URL.createObjectURL(await response.blob())
+  })()
+  mediaCache.set(id, request)
+  request.catch(() => mediaCache.delete(id))
+  return request
 }

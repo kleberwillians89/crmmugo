@@ -362,6 +362,7 @@ const routes: Record<string, { method: string, path: (payload: any) => string, b
   list_crm_contacts: { method: 'GET', path: () => '/internal/crm/contacts' },
   create_whatsapp_contact: { method: 'POST', path: () => '/internal/crm/contacts', write: true },
   list_crm_message_history: { method: 'GET', path: () => '/internal/crm/messages' },
+  get_media: { method: 'GET', path: () => '/internal/crm/media' },
   start_template_conversation: { method: 'POST', path: () => '/api/conversations/start-template', write: true },
   send_template_message: { method: 'POST', path: () => '/api/conversations/start-template', write: true },
   get_template_test_access: { method: 'GET', path: () => '/internal/template-test-access', admin: true },
@@ -550,6 +551,30 @@ const handleRequest = async (request: Request, requestId: string) => {
         .in('conversation_id',conversations.data.map((item:any)=>item.id)).order('created_at',{ascending:true}).limit(limit)
       if(result.error)return fail('WHATSAPP_HISTORY_UNAVAILABLE','Não foi possível ler o histórico do WhatsApp.',503)
       return json({ok:true,data:{items:result.data||[],source:'crm'}})
+    }
+    // Mídia recebida (foto, áudio, vídeo, documento, figurinha): o CRM busca na Meta com o token da
+    // conexão e devolve o arquivo. O navegador nunca vê o token; só abre mídia da própria organização.
+    if(operation==='get_media'){
+      const messageId=text(payload.message_id,80)
+      if(!/^[0-9a-f-]{20,80}$/i.test(messageId))return fail('INVALID_PAYLOAD','Mensagem inválida.',422)
+      const row=await client.from('whatsapp_messages').select('id,connection_id,message_type,media').eq('organization_id',profile.organization_id).eq('id',messageId).maybeSingle()
+      if(row.error||!row.data)return fail('MEDIA_NOT_FOUND','Mídia não encontrada.',404)
+      const mediaId=text(row.data.media?.id,200)
+      if(!/^\d+$/.test(mediaId))return fail('MEDIA_NOT_FOUND','Esta mensagem não tem mídia para abrir.',404)
+      const config:any=await metaConfig(profile.organization_id,false,row.data.connection_id)
+      if(config.error)return config.error
+      let info:any={},file:Response
+      try{
+        const meta=await fetch(`https://graph.facebook.com/${config.version}/${mediaId}`,{headers:{Authorization:`Bearer ${config.accessToken}`},signal:AbortSignal.timeout(10_000)})
+        info=await meta.json().catch(()=>({}))
+        if(!meta.ok||!info?.url)return fail('MEDIA_EXPIRED','A Meta não tem mais este arquivo disponível (mídias recebidas expiram depois de um tempo).',410)
+        file=await fetch(info.url,{headers:{Authorization:`Bearer ${config.accessToken}`},signal:AbortSignal.timeout(30_000)})
+      }catch(_error){return fail('MEDIA_UNAVAILABLE','Não foi possível baixar a mídia da Meta agora.',503,0,true)}
+      if(!file.ok)return fail('MEDIA_UNAVAILABLE','Não foi possível baixar a mídia da Meta.',502)
+      const size=Number(file.headers.get('content-length')||info.file_size||0)
+      if(size>25*1024*1024)return fail('MEDIA_TOO_LARGE','Arquivo grande demais para abrir no CRM.',413)
+      const mimeType=text(info.mime_type||row.data.media?.mime_type,120)||'application/octet-stream'
+      return new Response(file.body,{status:200,headers:{...corsHeaders,'Content-Type':mimeType,'Cache-Control':'private, max-age=3600'}})
     }
     if(operation==='reconcile_whatsapp_history'){
       if(!serviceKey)return fail('SUPABASE_SERVICE_ROLE_KEY_MISSING','A reconciliação canônica não está configurada.',503)

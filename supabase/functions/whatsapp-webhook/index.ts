@@ -6,9 +6,13 @@ import {
   hashWebhookPayload as hashPayload,
   inboundEventKey,
   isFinanceCheckAmountIntent,
+  isMarketingOptOut,
+  MARKETING_OPT_OUT_REPLY,
   isPaymentClaimIntent,
   shouldApplyMetaStatus,
   statusEventKey,
+  UNSUPPORTED_RESEND_REPLY,
+  unsupportedResendKey,
   verifyMetaSignature as verifySignature,
   verifyWebhookChallenge,
   webhookDigits as digits,
@@ -381,6 +385,36 @@ const forwardDadosReply = async (admin: any, org: string, reply: Record<string, 
   }
 }
 
+// Resposta automática curta (pedido de reenvio, confirmação de descadastro). Reserva a linha antes de enviar: a chave
+// diária (unique connection_id + idempotency_key) garante no máximo uma resposta por conversa por dia,
+// mesmo com reentrega do webhook ou várias mensagens seguidas.
+const sendAutoText = async (admin: any, connection: any, conversationId: string, waId: string, phoneNumberId: string, idempotencyKey: string, reply: string, intent: string) => {
+  const token = resolveConnectionAccessToken(connection, (name) => Deno.env.get(name))
+  if (!token || !phoneNumberId) return
+  const reserved = await admin.from('whatsapp_messages').insert({
+    organization_id: connection.organization_id, connection_id: connection.id, conversation_id: conversationId,
+    idempotency_key: idempotencyKey, direction: 'out', message_type: 'text', status: 'queued',
+    text_content: reply, metadata: { source: 'automation', intent },
+  }).select('id').single()
+  if (reserved.error) { if (reserved.error.code === '23505') return; throw reserved.error }
+  const response = await fetch(`https://graph.facebook.com/${Deno.env.get('GRAPH_API_VERSION') || 'v23.0'}/${phoneNumberId}/messages`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: waId, type: 'text', text: { preview_url: false, body: reply } }),
+    signal: AbortSignal.timeout(20_000),
+  })
+  const body = await response.json().catch(() => ({}))
+  const providerId = text(body?.messages?.[0]?.id, 240)
+  const now = new Date().toISOString()
+  if (!response.ok || !providerId) {
+    await admin.from('whatsapp_messages').update({ status: 'failed', failed_at: now, error_code: String(response.status), error_message: text(body?.error?.message, 500) || 'A Meta recusou a resposta automática.' }).eq('id', reserved.data.id)
+    return
+  }
+  await admin.from('whatsapp_messages').update({ provider_message_id: providerId, status: 'accepted', sent_at: now }).eq('id', reserved.data.id)
+  await admin.from('whatsapp_conversations').update({ last_message_at: now, last_outbound_at: now }).eq('id', conversationId)
+}
+const sendUnsupportedResend = (admin: any, connection: any, conversationId: string, waId: string, phoneNumberId: string) =>
+  sendAutoText(admin, connection, conversationId, waId, phoneNumberId, unsupportedResendKey(conversationId), UNSUPPORTED_RESEND_REPLY, 'UNSUPPORTED_RESEND')
+
 const processInbound = async (admin: any, connection: any, value: any, message: any, payloadHash: string) => {
   const providerMessageId = text(message?.id, 240)
   const waId = digits(message?.from)
@@ -480,8 +514,25 @@ const processInbound = async (admin: any, connection: any, value: any, message: 
 
   // A Meta pode registrar mensagens sem conteúdo utilizável. Preserve o histórico sem acionar atendimento.
   if (['unsupported', 'unknown'].includes(content.type)) {
+    // Contato externo recebe um pedido de reenvio (1x por conversa por dia); a IA não é acionada.
+    if (senderType === 'customer') {
+      await sendUnsupportedResend(admin, connection, conversationResult.data.id, waId, digits(value?.metadata?.phone_number_id))
+        .catch((error) => console.log(JSON.stringify({ event: 'unsupported_resend_failed', connection_id: connection.id, error_code: text(error?.code || error?.message, 80) })))
+    }
     await completeWebhookEvent(admin, ledger.id)
     return true
+  }
+
+  // "SAIR"/"PARAR": descadastra das campanhas, confirma uma vez e não aciona IA nem automação.
+  if (senderType === 'customer' && isMarketingOptOut(content)) {
+    const optOut = await admin.from('whatsapp_contacts').update({ marketing_opt_out_at: occurredAt }).eq('id', contactResult.data.id)
+    if (optOut.error) console.log(JSON.stringify({ event: 'marketing_opt_out_failed', connection_id: connection.id, error_code: text(optOut.error.code, 40) }))
+    else {
+      await sendAutoText(admin, connection, conversationResult.data.id, waId, digits(value?.metadata?.phone_number_id), `marketing-opt-out:${providerMessageId}`, MARKETING_OPT_OUT_REPLY, 'MARKETING_OPT_OUT')
+        .catch((error) => console.log(JSON.stringify({ event: 'marketing_opt_out_reply_failed', connection_id: connection.id, error_code: text(error?.code || error?.message, 80) })))
+      await completeWebhookEvent(admin, ledger.id)
+      return true
+    }
   }
 
   const pendingFollowUps = await admin.from('whatsapp_follow_ups').select('automation_run_id')

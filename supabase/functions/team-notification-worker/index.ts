@@ -151,7 +151,7 @@ async function sendClientSlaUpdate(admin:any,conversation:any){
 async function enqueueHandoffSla(admin:any){
   const conversations=await admin.from('whatsapp_conversations').select('id,organization_id,connection_id,wa_id,service_window_expires_at,assigned_team_member_id,opportunity_id,handoff_at,handoff_sla_started_at,whatsapp_contacts(display_name,profile_name)').eq('attendance_mode','human').eq('automation_paused',true).not('handoff_at','is',null).neq('status','closed')
   if(conversations.error)throw conversations.error
-  const automatedPrefixes=['commercial-ai:','team-notify:','commercial-notify:','automation:','handoff-client-sla-15:']
+  const automatedPrefixes=['commercial-ai:','team-notify:','commercial-notify:','automation:','handoff-client-sla-15:','unsupported-resend:','marketing-opt-out:']
   for(const conversation of conversations.data||[]){
     const operationalWindow=await getOperationalWindow(admin,conversation.organization_id)
     if(!operationalWindow.open)continue
