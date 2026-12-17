@@ -38,6 +38,7 @@ export const NAVIGATION_GROUPS = [
     links: [
       { id: "inbox", label: "Caixa de entrada", supabaseOnly: true },
       { id: "templates", label: "Templates", supabaseOnly: true },
+      { id: "campaigns", label: "Campanhas", supabaseOnly: true, roles: MANAGERS },
       { id: "automations", label: "Automações", supabaseOnly: true },
       { id: "whatsapp", label: "Canal WhatsApp", supabaseOnly: true, roles: MANAGERS },
     ],

@@ -171,3 +171,72 @@
 .whatsapp-header-actions .button{min-height:36px}
 .whatsapp-page .whatsapp-domain-nav button.active{cursor:default}
 @media(max-width:720px){.whatsapp-header-actions{width:100%;order:4}.whatsapp-header-actions .button{flex:1;justify-content:center}.whatsapp-header-actions .button span{display:inline}}
+
+/* ===== Conversas mais legíveis (dez/2026) ===== */
+.whatsapp-shell .message-history p{font-size:14px;line-height:1.5}
+.whatsapp-shell .message-history footer{font-size:11px}
+.whatsapp-shell .conversation-copy strong{font-size:14px}
+.whatsapp-shell .conversation-copy p{font-size:13px}
+.whatsapp-shell .conversation-copy time,.whatsapp-shell .conversation-copy small{font-size:11px}
+.whatsapp-shell .conversation-badges i{font-size:10px;padding:3px 7px}
+.whatsapp-shell .conversation-item>b{min-width:20px;height:20px;font-size:10px}
+.whatsapp-shell .conversation-badges i.needs-reply{background:#fde8ea;color:#a3202f;font-weight:700}
+.whatsapp-shell .message-composer textarea{font-size:15px}
+.message-history article>small.message-unsupported-note{max-width:420px;color:var(--text-muted);font-size:11px;line-height:1.45}
+
+/* Mídia recebida */
+.message-media{display:block;margin:0 0 6px;max-width:100%}
+.message-media-image img{display:block;max-width:min(320px,100%);max-height:360px;border-radius:8px;object-fit:cover}
+.message-media-sticker img{display:block;width:120px;height:120px;object-fit:contain}
+.message-media-audio{width:min(300px,70vw);height:40px}
+.message-media-video{max-width:min(320px,100%);max-height:360px;border-radius:8px;background:#000}
+.message-media-action{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface);color:var(--brand);font-size:13px;cursor:pointer}
+.message-media-loading,.message-media-error small{color:var(--text-muted);font-size:12px}
+.message-media-error{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.message-media-error button{border:0;background:transparent;color:var(--brand);font-size:12px;cursor:pointer;text-decoration:underline}
+
+/* Celular: aplicativo instalado (tela cheia) e toque confortável */
+@media(max-width:720px){
+  .whatsapp-shell .message-history p{font-size:15px}
+  .whatsapp-shell .conversation-item{min-height:84px;padding:12px}
+  .whatsapp-shell .conversation-tools select,.whatsapp-shell .conversation-tools input{font-size:16px}
+  .whatsapp-shell .message-composer textarea{font-size:16px}
+}
+@media(display-mode:standalone){
+  .whatsapp-shell .main-content.whatsapp-main>.mobile-topbar{padding-top:env(safe-area-inset-top);height:calc(54px + env(safe-area-inset-top));flex-basis:calc(54px + env(safe-area-inset-top))}
+}
+
+/* ===== Campanhas ===== */
+.whatsapp-campaigns{display:grid;gap:14px;padding:16px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface);overflow:auto}
+.campaigns-header{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.campaigns-header span{color:var(--brand);font-size:11px;font-weight:800;text-transform:uppercase}
+.campaigns-header h2{margin:4px 0;font-size:20px}
+.campaigns-header p{margin:0;max-width:640px;color:var(--text-secondary);font-size:13px;line-height:1.5}
+.campaigns-header>div:last-child{display:flex;gap:8px;flex-wrap:wrap}
+.campaign-back{display:inline-flex;align-items:center;gap:5px;padding:0;border:0;background:transparent;color:var(--brand);font-size:12px;cursor:pointer}
+.campaign-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.campaign-card{display:grid;gap:6px;padding:14px;border:1px solid var(--border-subtle);border-radius:10px;background:var(--surface);text-align:left;cursor:pointer}
+.campaign-card:hover{border-color:var(--brand)}
+.campaign-card strong{font-size:15px}.campaign-card small{color:var(--text-muted);font-size:12px}
+.campaign-status,.campaign-recipient-status{justify-self:start;padding:3px 8px;border-radius:99px;background:#e8f1f4;color:var(--brand);font-size:11px;font-weight:700}
+.campaign-status.sending,.campaign-recipient-status.sending{background:#fbf3df;color:#926c14}
+.campaign-status.done,.campaign-recipient-status.sent{background:#e4f4ea;color:#1f7a45}
+.campaign-recipient-status.failed{background:#fde8ea;color:#a3202f}
+.campaign-recipient-status.skipped{background:#eef0f2;color:#5b6670}
+.campaign-progress{display:block;height:6px;border-radius:99px;background:#eef0f2;overflow:hidden}.campaign-progress i{display:block;height:100%;background:var(--brand)}
+.campaign-form label{display:grid;gap:6px;font-size:13px;font-weight:600}
+.campaign-form input,.campaign-form select,.campaign-form textarea{padding:10px 12px;border:1px solid var(--border-subtle);border-radius:8px;font:inherit;font-size:14px;font-weight:400}
+.campaign-form textarea{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.campaign-variables{display:grid;gap:10px;padding:12px;border:1px solid var(--border-subtle);border-radius:10px}
+.campaign-variables legend{padding:0 6px;font-size:13px;font-weight:700}.campaign-variables p{margin:0;color:var(--text-muted);font-size:12px}
+.campaign-audience-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--text-secondary)}
+.campaign-upload{cursor:pointer}
+.campaign-invalid,.campaign-recipient-error{color:#a3202f;font-size:12px}
+.campaign-preview{padding:12px;border-radius:10px;background:#dff0f4}.campaign-preview span{color:var(--text-muted);font-size:11px}.campaign-preview p{margin:6px 0 0;white-space:pre-wrap;font-size:14px;line-height:1.5}
+.campaign-form .campaign-consent{display:flex;align-items:flex-start;gap:8px;font-weight:400;color:var(--text-secondary)}
+.campaign-form .campaign-consent input{margin-top:2px}
+.campaign-form footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.campaign-recipients article{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
+.campaign-recipients article strong{display:block;font-size:14px}.campaign-recipients article small{color:var(--text-muted);font-size:12px}
+.campaign-recipients .campaign-recipient-error{grid-column:1/-1}
+@media(max-width:720px){.whatsapp-campaigns{border-radius:0;padding:12px}.campaign-form footer .button{flex:1;justify-content:center}}

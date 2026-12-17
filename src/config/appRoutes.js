@@ -10,6 +10,7 @@ export const APP_ROUTES = {
   inbox: "/comunicacao/caixa-de-entrada",
   automations: "/comunicacao/automacoes",
   templates: "/comunicacao/templates",
+  campaigns: "/comunicacao/campanhas",
   whatsapp: "/whatsapp",
   "pulse-alerts": "/alertas",
   documents: "/documentos",

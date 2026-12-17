@@ -28,6 +28,33 @@ export const webhookMessageContent = (message) => {
   if (type === 'text') return { type, body: webhookText(message?.text?.body, 4000), media: {} }
   if (type === 'interactive') return { type, body: webhookText(message?.interactive?.button_reply?.title || message?.interactive?.list_reply?.title, 4000), media: { reply_id: webhookText(message?.interactive?.button_reply?.id || message?.interactive?.list_reply?.id, 200) } }
   if (type === 'button') return { type, body: webhookText(message?.button?.text, 4000), media: { payload: webhookText(message?.button?.payload, 500) } }
+  // A Meta manda `type: unsupported` (ou um tipo novo que ainda não conhecemos) para conteúdo que a
+  // Cloud API não repassa: foto/vídeo de visualização única, enquete, evento, mensagem editada etc.
+  // O motivo vem em `errors[]` — guardamos para o time saber o que aconteceu, em vez de descartar.
+  if (type === 'unsupported' || type === 'unknown') {
+    const error = Array.isArray(message?.errors) ? message.errors[0] || {} : {}
+    return { type, body: '', media: {
+      error_code: webhookText(error?.code, 20),
+      error_title: webhookText(error?.title, 200),
+      error_details: webhookText(error?.error_data?.details || error?.message, 500),
+      unsupported_type: webhookText(message?.unsupported?.type, 60),
+    } }
+  }
+  if (type === 'reaction') return { type, body: webhookText(message?.reaction?.emoji, 20), media: { reacted_message_id: webhookText(message?.reaction?.message_id, 240) } }
+  if (type === 'location') {
+    const location = message?.location || {}
+    const place = [webhookText(location.name, 200), webhookText(location.address, 300)].filter(Boolean).join(' — ')
+    const coords = [location.latitude, location.longitude].every((item) => Number.isFinite(Number(item))) ? `${Number(location.latitude)},${Number(location.longitude)}` : ''
+    return { type, body: webhookText(`📍 ${place || 'Localização compartilhada'}${coords ? ` (https://maps.google.com/?q=${coords})` : ''}`, 4000), media: { latitude: location.latitude ?? null, longitude: location.longitude ?? null } }
+  }
+  if (type === 'contacts') {
+    const shared = (Array.isArray(message?.contacts) ? message.contacts : []).slice(0, 10).map((item) => {
+      const name = webhookText(item?.name?.formatted_name || item?.name?.first_name, 120)
+      const phone = webhookText((item?.phones || [])[0]?.phone || (item?.phones || [])[0]?.wa_id, 40)
+      return [name, phone].filter(Boolean).join(' ')
+    }).filter(Boolean)
+    return { type, body: webhookText(`👤 Contato compartilhado: ${shared.join('; ') || 'sem dados'}`, 4000), media: {} }
+  }
   const media = message?.[type] || {}
   return { type, body: webhookText(media?.caption, 4000), media: { id: webhookText(media?.id, 200), mime_type: webhookText(media?.mime_type, 120), sha256: webhookText(media?.sha256, 200), filename: webhookText(media?.filename, 240) } }
 }
@@ -123,3 +150,43 @@ export const formatFinanceCheckAmountReply = (items, alreadyPaid = false) => {
   })
   return `Você possui ${items.length} cobranças vencidas em moedas diferentes.\n${totals.join('\n')}\n\n${lines.join('\n')}`
 }
+
+// Resposta única (no máximo 1 por conversa por dia) quando o contato manda algo que a API oficial não
+// repassa. Pede o reenvio em vez de deixar a mensagem sem resposta ou a IA dizer "chegou sem conteúdo".
+export const UNSUPPORTED_RESEND_REPLY = 'Oi! Recebemos sua mensagem, mas esse formato não abre aqui no nosso atendimento (ex.: foto ou vídeo de visualização única, enquete ou mensagem editada). Pode mandar de novo como texto, foto ou áudio normal? 🙏'
+export const UNSUPPORTED_RESEND_PREFIX = 'unsupported-resend:'
+export const unsupportedResendKey = (conversationId, at = new Date()) =>
+  `${UNSUPPORTED_RESEND_PREFIX}${webhookText(conversationId, 80)}:${new Date(at).toISOString().slice(0, 10)}`
+
+// Texto que a IA enxerga para cada mensagem do histórico. Mídia sem legenda vira uma descrição curta —
+// assim a IA não conclui que "chegou sem conteúdo" quando o cliente mandou uma foto ou documento.
+const MEDIA_DESCRIPTIONS = {
+  image: 'enviou uma foto', video: 'enviou um vídeo', audio: 'enviou um áudio', voice: 'enviou um áudio',
+  document: 'enviou um documento', sticker: 'enviou uma figurinha', reaction: 'reagiu a uma mensagem',
+  location: 'compartilhou uma localização', contacts: 'compartilhou um contato',
+  unsupported: 'enviou um conteúdo que não abre aqui (ex.: visualização única ou enquete)',
+  unknown: 'enviou um conteúdo que não abre aqui',
+}
+export const messageTextForAi = (row = {}) => {
+  const body = webhookText(row.text_content, 4000)
+  const type = webhookText(row.message_type, 40)
+  const description = MEDIA_DESCRIPTIONS[type]
+  if (!description) return body
+  const filename = webhookText(row.media?.filename, 120)
+  const label = `[${row.direction === 'out' ? 'nós' : 'o contato'} ${description}${filename ? `: ${filename}` : ''}]`
+  return body ? `${label} ${body}` : label
+}
+
+// Descadastro de campanhas. Só a mensagem inteira conta (ex.: "SAIR"), para não confundir com uma
+// conversa normal ("vou sair mais cedo"). "Cancelar" sozinho fica de fora: pode ser sobre contrato.
+const OPT_OUT_PHRASES = new Set([
+  'sair', 'parar', 'pare', 'stop', 'descadastrar', 'descadastre', 'remover', 'me remova', 'me tira da lista',
+  'cancelar inscricao', 'nao quero mais receber', 'nao quero receber', 'nao envie mais', 'para de enviar',
+])
+export const isMarketingOptOut = (content) => {
+  if (content?.type !== 'text' && content?.type !== 'button' && content?.type !== 'interactive') return false
+  const folded = webhookText(content?.body, 120).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
+  return OPT_OUT_PHRASES.has(folded)
+}
+export const MARKETING_OPT_OUT_REPLY = 'Pronto! Você não vai mais receber nossas campanhas por aqui. Se precisar falar com a gente, é só mandar mensagem. 💛'

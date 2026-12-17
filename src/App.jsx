@@ -118,6 +118,7 @@ const WHATSAPP_DOMAIN_SECTIONS = {
   inbox: "inbox",
   automations: "automations",
   templates: "templates",
+  campaigns: "campaigns",
   whatsapp: "channel",
   collections: "collections",
 };
