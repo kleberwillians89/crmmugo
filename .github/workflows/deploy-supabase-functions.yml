@@ -17,7 +17,7 @@ on:
       functions:
         description: 'Funções separadas por espaço (vazio = todas)'
         required: false
-        default: 'task-command-worker'
+        default: 'whatsapp-webhook mugozap-api commercial-ai-worker team-notification-worker'
 
 concurrency:
   group: deploy-supabase-functions
@@ -34,9 +34,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: supabase/setup-cli@v1
+      # A CLI vem do npm: o setup-cli com "latest" consulta a API do GitHub e falhava com
+      # "rate limit exceeded" antes de publicar qualquer coisa.
+      - uses: actions/setup-node@v4
         with:
-          version: latest
+          node-version: 22
 
       - name: Escolher funções
         id: pick
@@ -68,6 +70,6 @@ jobs:
           for fn in ${{ steps.pick.outputs.list }}; do
             if [ ! -d "supabase/functions/$fn" ]; then echo "::warning::$fn não existe, pulando"; continue; fi
             echo "::group::$fn"
-            supabase functions deploy "$fn" --project-ref "$PROJECT_REF"
+            npx --yes supabase@2 functions deploy "$fn" --project-ref "$PROJECT_REF"
             echo "::endgroup::"
           done
